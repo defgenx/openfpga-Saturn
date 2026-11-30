@@ -21,9 +21,13 @@
 //   we     (a 2 word write starts at an even address: it never crosses a row) din = {word 0, word 1}, be = {byte enables of word 0, of word 1} ({high byte, low byte});
 //          a word whose enables are 0 is not written. The client keeps din and be unchanged until
 //          the controller is idle again.
+//   ws     with we: a streamed write. din[31:16], be[3:2] is the current word and wmore says it is there (high at
+//          the request); wnext is high in the clk before the edge that puts it on DQ, and at that edge the client
+//          gives the next word and wmore (low ends the burst). The client keeps the burst inside a row and
+//          short enough for the ring (docs/memory.md section 4); cnt is ignored.
 //
 // Timing (clk cycles): single word read 2*(LATENCY+2)+1 = 13, 16 words (one 32 byte line) 13+30,
-// write of 1-2 words 2*(LATENCY+1)+2*words+2. A row (128 halfwords) is never crossed inside a
+// write of 1-2 words 2*(LATENCY+1)+2*words+2, streamed write of n words 2*(LATENCY+1)+2*n+2. A row (128 halfwords) is never crossed inside a
 // segment; a burst that crosses one is split into two segments.
 //
 
@@ -48,6 +52,9 @@ module psram_sync #(
 	input  wire  [9:0] cnt,
 	input  wire        rd,
 	input  wire        we,
+	input  wire        ws,
+	input  wire        wmore,
+	output wire        wnext,
 	input  wire [31:0] din,
 	input  wire  [3:0] be,
 	output wire [15:0] rdata,          // read word, valid in the cycle rvalid is high (don't-care otherwise)
@@ -115,7 +122,7 @@ reg  [1:0]  cop = 2'd0;           // config write: {die, BCR(1)/RCR(0)}
 reg         cpass = 1'b0;         // 0 asynchronous form (ST_CFG), 1 clocked form (ST_SCFG)
 reg         clk_run = 1'b0;
 reg         rst_pend = 1'b1;
-reg         last = 1'b0, smp = 1'b0, cur_we = 1'b0, cur_we_req = 1'b0;
+reg         last = 1'b0, smp = 1'b0, cur_we = 1'b0, cur_we_req = 1'b0, cur_ws = 1'b0;
 
 // the request on the pins (and the rest of a split read)
 reg         act_busy = 1'b0;
@@ -140,7 +147,8 @@ wire [15:0] cfg_val = cop[0] ? BCR_SYNC : RCR_ALL;
 // latency keeps the address on DQ (act_adr[15:0] == the launched address); everything else is don't-care (p_oe low).
 wire        launching = (st == ST_IDLE) && (act_busy || req_f) && !(act_busy && rst_pend && !cur_we_req);
 wire        dq_new    = launching && !act_busy;
-wire        dq_data   = (st == ST_DATA) && cur_we && (w_rem != 2'd0);
+wire        dq_data   = (st == ST_DATA) && cur_we && (cur_ws ? wmore : w_rem != 2'd0);
+assign      wnext     = ph && dq_data && cur_ws;
 wire [15:0] dq_next   = dq_new ? addr[15:0] : dq_data ? (w_cur ? din[15:0] : din[31:16]) : act_adr[15:0];
 wire        oe_next   = launching || (st == ST_LAT && cur_we) || dq_data
                      || (st == ST_CFG  && tmr >= 4'd1 && tmr <= 4'd7)
@@ -163,7 +171,7 @@ task automatic launch;
 			// new request from the port
 			w = we;
 			adr = addr;
-			act_adr <= adr; act_busy <= 1'b1; cur_we_req <= we;
+			act_adr <= adr; act_busy <= 1'b1; cur_we_req <= we; cur_ws <= ws;
 			act_cnt <= cnt[CNT_W-1:0];
 			w_cur <= 1'b0; w_rem <= cnt[1:0];
 		end
@@ -277,11 +285,11 @@ always @(posedge clk) begin
 					if (act_cnt == 1 || (!ALIGNED && row_end) || rst_pend) last <= 1'b1;
 				end
 			end else begin
-				if (w_rem == 2'd0) begin
+				if (!dq_data) begin
 					pins_idle(); act_busy <= 1'b0; st <= ST_IDLE;
 				end else begin
 					p_bm_n <= ~(w_cur ? be[1:0] : be[3:2]);
-					w_cur <= 1'b1; w_rem <= w_rem - 2'd1;
+					w_cur <= !cur_ws; w_rem <= w_rem - 2'd1;
 				end
 			end
 		end

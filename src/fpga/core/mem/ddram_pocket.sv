@@ -51,6 +51,9 @@ module ddram_pocket
 	output wire  [9:0] p1_cnt,
 	output wire        p1_rd,
 	output wire        p1_we,
+	output wire        p1_ws,
+	output wire        p1_wmore,
+	input  wire        p1_wnext,
 	output wire [31:0] p1_din,
 	output wire  [3:0] p1_be,
 	input  wire [15:0] p1_rdata,
@@ -160,15 +163,15 @@ reg  [ 3: 0] a_be, b_be;                    // byte enables of word 0 {hi, lo}, 
 reg          a_read = 0, a_write = 0, b_read = 0, b_write = 0;
 reg  [ 2: 0] a_chan;                        // 0 ramh 1 raml 2 cart 3 bsram 4 loader 5 loader read
 reg  [ 2: 0] b_chan;                        // 0 cdram 1 vdp1vram 2 cdbuf 3 cdbuf write 4 ring read
-reg  [ 1: 0] a_state = 0, b_state = 0;      // 0 idle, 1 write issued, 2 read words, 3 (b) VDP1 write pairing
-reg          b_ph = 0, b_held = 0;          // pairing: head popped / word 0 already popped
+reg  [ 1: 0] a_state = 0, b_state = 0;      // 0 idle, 1 write issued, 2 read words
+reg          b_ws = 0, b_wmore = 0;         // streamed VDP1 write: request / b_wd[31:16] holds a word (docs/memory.md section 4)
 reg  [ 3: 0] a_cw;                          // cache word index of the next read word
 reg  [ 8: 0] b_cw;
 wire [9:0] a_cnt, b_cnt;
 assign p0_addr = a_addr;  assign p0_cnt = a_cnt;  assign p0_rd = a_read;  assign p0_we = a_write;
 assign p0_din  = a_wd;    assign p0_be = a_be;
 assign p1_addr = b_addr;  assign p1_cnt = b_cnt;          assign p1_rd = b_read;  assign p1_we = b_write;
-assign p1_din  = b_wd;    assign p1_be = b_be;
+assign p1_din  = b_wd;    assign p1_be = b_be;           assign p1_ws = b_ws;    assign p1_wmore = b_wmore;
 
 // ---- per-channel state
 reg  [ 19:  5] ramh_tag[4];
@@ -248,7 +251,7 @@ assign ld_busy = ld_write_busy;
 assign cdbuf_wbusy = cdbuf_wwrite_busy;
 assign ringw_busy = ringw_write_busy;
 
-// words of the request: writes 2 (WRAM-H, loader; chip B: word 1 has byte enables, the ring or a VDP1 pair) or 1, reads 8 (backup RAM), 2 (loader) or 16 (a line), VDP1 bursts blen
+// words of the request: writes 2 (WRAM-H, loader; chip B: word 1 has byte enables, the ring) or 1 (a VDP1 stream: ignored), reads 8 (backup RAM), 2 (loader) or 16 (a line), VDP1 bursts blen
 assign a_cnt = a_write ? ((a_chan == 3'd0 || a_chan == 3'd4) ? 10'd2 : 10'd1) : (a_chan == 3'd3 ? 10'd8 : a_chan == 3'd5 ? 10'd2 : 10'd16);
 assign b_cnt = b_write ? (|b_be[1:0] ? 10'd2 : 10'd1) : (b_chan == 3'd1 && vdp1vram_rcache_blen != 0) ? {1'b0, vdp1vram_rcache_blen} : 10'd16;
 reg            old_rst;
@@ -281,15 +284,24 @@ wire           vdp1vram_fifo_wrreq,vdp1vram_fifo_rdreq;
 assign ramh_fifo_wrreq = (|ramh_wr && !ramh_wr_old);
 assign ramh_fifo_rdreq = (a_state == 2'd1 && !p0_busy && a_chan == 3'd0);
 assign vdp1vram_fifo_wrreq = (|vdp1vram_wr && !vdp1vram_wr_old);
-assign vdp1vram_fifo_rdreq = !p1_busy && ((b_state == 2'd1 && b_chan == 3'd1 && !b_held) || (b_state == 2'd3 && !b_ph));
 
 wire [ 53:  0] ramh_fifo_dout;
 wire           ramh_fifo_empty,ramh_fifo_full,ramh_fifo_fulln;
-wire [ 35:  0] vdp1vram_fifo_dout;
-wire           vdp1vram_fifo_empty,vdp1vram_fifo_full,vdp1vram_fifo_fulln,vdp1vram_fifo_two;
+wire [ 36:  0] vdp1vram_fifo_dout;
+wire           vdp1vram_fifo_empty,vdp1vram_fifo_full,vdp1vram_fifo_fulln;
+wire           vdp1vram_write_seq;
+// an entry continues the one queued before it inside a 16 word group (a streamed write never crosses one)
+reg  [ 18:  1] vdp1vram_last;
+wire           vdp1vram_seq = vdp1vram_addr[18:5] == vdp1vram_last[18:5] && {1'b0, vdp1vram_addr[4:1]} == {1'b0, vdp1vram_last[4:1]} + 5'd1;
+reg            vdp1vram_head_seq = 0;      // the head is there and continues the word on DQ last
+always @(posedge clk) begin
+	if (vdp1vram_fifo_wrreq && !vdp1vram_fifo_full) vdp1vram_last <= vdp1vram_addr;
+	vdp1vram_head_seq <= !vdp1vram_fifo_empty && vdp1vram_write_seq;
+end
+assign vdp1vram_fifo_rdreq = (!p1_busy && b_state == 2'd1 && b_chan == 3'd1) || (p1_wnext && vdp1vram_head_seq);
 
-ddp_infifo #(3, 54) ramh_fifo (clk, rst_pulse, {ramh_addr,ramh_wr,ramh_din}, ramh_fifo_wrreq, ramh_fifo_rdreq, ramh_fifo_dout, ramh_fifo_empty, ramh_fifo_full, ramh_fifo_fulln, );
-ddp_infifo #(3, 36) vdp1vram_fifo (clk, rst_pulse, {vdp1vram_addr,vdp1vram_wr,vdp1vram_din}, vdp1vram_fifo_wrreq, vdp1vram_fifo_rdreq, vdp1vram_fifo_dout, vdp1vram_fifo_empty, vdp1vram_fifo_full, vdp1vram_fifo_fulln, vdp1vram_fifo_two);
+ddp_infifo #(3, 54) ramh_fifo (clk, rst_pulse, {ramh_addr,ramh_wr,ramh_din}, ramh_fifo_wrreq, ramh_fifo_rdreq, ramh_fifo_dout, ramh_fifo_empty, ramh_fifo_full, ramh_fifo_fulln);
+ddp_infifo #(3, 37) vdp1vram_fifo (clk, rst_pulse, {vdp1vram_addr,vdp1vram_wr,vdp1vram_din,vdp1vram_seq}, vdp1vram_fifo_wrreq, vdp1vram_fifo_rdreq, vdp1vram_fifo_dout, vdp1vram_fifo_empty, vdp1vram_fifo_full, vdp1vram_fifo_fulln);
 
 wire [ 19:  2] ramh_write_addr;
 wire [ 31:  0] ramh_write_data;
@@ -299,7 +311,7 @@ wire [ 15:  0] vdp1vram_write_data;
 wire [  1:  0] vdp1vram_write_be;
 
 assign {ramh_write_addr,ramh_write_be,ramh_write_data} = ramh_fifo_dout;
-assign {vdp1vram_write_addr,vdp1vram_write_be,vdp1vram_write_data} = vdp1vram_fifo_dout;
+assign {vdp1vram_write_addr,vdp1vram_write_be,vdp1vram_write_data,vdp1vram_write_seq} = vdp1vram_fifo_dout;
 
 wire           ramh_ram_sel = !ramh_addr[19:12];
 // Mirror write enable: ramh_wr (clk_ram registered in saturn_pocket) and the select registered at the same edge. A master
@@ -664,6 +676,7 @@ always @(posedge clk) begin
 		if (!p1_busy) begin
 			b_write <= 0;
 			b_read  <= 0;
+			b_ws    <= 0;
 
 			case (b_state)
 			0: begin
@@ -704,15 +717,10 @@ always @(posedge clk) begin
 					b_wd[31:16] <= vdp1vram_write_data;
 					b_be    <= {vdp1vram_write_be, 2'b00};
 					b_chan  <= 3'd1;
-					b_held  <= 0;
-					// an even word with another one queued: state 3 pairs it with its odd neighbour (docs/memory.md section 4)
-					if (!vdp1vram_write_addr[1] && vdp1vram_fifo_two) begin
-						b_ph    <= 0;
-						b_state <= 2'd3;
-					end else begin
-						b_write <= 1;
-						b_state <= 2'd1;
-					end
+					b_write <= 1;
+					b_ws    <= 1;
+					b_wmore <= 1;
+					b_state <= 2'd1;
 				end
 				else if (vdp1vram_read_busy) begin
 					b_addr  <= vdp1vram_rcache_blen ? {5'b00000, vdp1vram_rcache_addr} : {5'b00000, vdp1vram_rcache_addr[18:5], 4'b0000};
@@ -742,22 +750,16 @@ always @(posedge clk) begin
 				b_state <= 0;
 			end
 
-			// word 0 is popped here (b_ph 0); one free cycle later the FIFO head is the next entry
-			2'd3: if (!b_ph) b_ph <= 1;
-			else begin
-				b_wd[15:0] <= vdp1vram_write_data;
-				if (vdp1vram_write_addr == {b_addr[17:1], 1'b1})             // b_addr is even
-					b_be[1:0]  <= vdp1vram_write_be;
-				else
-					b_held     <= 1;                   // a single write of word 0; the next entry stays queued
-				b_write <= 1;
-				b_state <= 2'd1;
-			end
-
 			default: ;
 			endcase
 		end
 
+		// streamed write: the word just put on DQ is replaced by the head, popped when it continues the burst
+		if (p1_wnext) begin
+			b_wd[31:16] <= vdp1vram_write_data;
+			b_be[3:2]   <= vdp1vram_write_be;
+			b_wmore     <= vdp1vram_head_seq;
+		end
 		if (b_state == 2'd2) begin
 			if (p1_rvalid) b_cw <= b_cw + 9'd1;
 			if (p1_rlast) begin
@@ -886,8 +888,7 @@ module ddp_infifo #(parameter l = 3, parameter W = 54) (
 	output wire [W-1: 0] Q,
 	output wire          EMPTY,
 	output wire          FULL,
-	output wire          FULLN,              // FULL at the next edge
-	output wire          TWO                 // two entries or more (both written at an earlier edge)
+	output wire          FULLN               // FULL at the next edge
 );
 	reg [l-1:0] RADDR = '0, WADDR = '0;
 	reg [l:0]   AMOUNT = '0;
@@ -908,7 +909,6 @@ module ddp_infifo #(parameter l = 3, parameter W = 54) (
 	ddp_fifo_ram #(.W(W), .AW(l)) ram (.clk(CLK), .we(WRREQ && !AMOUNT[l] && !RST), .wa(WADDR), .wd(DATA), .ra(rnext), .q(Q));
 	assign EMPTY = ~(|AMOUNT && !stale);
 	assign FULL = AMOUNT[l];
-	assign TWO = |AMOUNT[l:1];
 	// AMOUNT is 2^l at most: the top bit stays unless a pop alone comes, and is set by a push alone from 2^l - 1
 	assign FULLN = !RST && (AMOUNT[l] ? !(RDREQ && !WRREQ) : (&AMOUNT[l-1:0] && WRREQ && !RDREQ));
 endmodule

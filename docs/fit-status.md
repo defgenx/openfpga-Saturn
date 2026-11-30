@@ -911,3 +911,27 @@ two spellings, only seed 8 of the final RTL fits; the others need 1,849-1,859 LA
 | **8 (pre-release)** | **18,223** | **1,847 / 1,848** | **+0.024** (slow 85C, counter[0]) | **+0.120** (fast 0C, counter[0]) |
 
 Seed 8 meets setup, hold, recovery and removal at every corner. RAM blocks: 305 of 308, DSP 45 of 66.
+
+## Streamed VDP1 VRAM writes (2026-11-29)
+
+v0.1.10-t1 with the VDP1 VRAM writes streamed to PSRAM1 (docs/memory.md section 4) in place of the 2 word pairs, fitted
+on one processor (`tools/qflow.sh`). The map is 28,530 combinational ALUTs (17,897 ALMs estimated), against 28,583 for
+the pairs. Seeds 1 to 36: 33 fit, 15, 16 and 23 need 1,849-1,850 LABs. Seeds 33, 35 and 36 meet timing; the nearest misses
+are 3 (-0.041), 14 (-0.033), 29 (-0.051) and 9 (-0.072 hold). The failing paths, by seed:
+
+| Path | Worst slack (seed) |
+|---|---|
+| VDP1 `FB_SEL` -> `vdp1_fb_pocket` `FB0_Q` | -0.033 (s14) |
+| VDP1 `WBUF` write enable -> `VRAM_RD` | -0.041 (s3, slow 0C) |
+| `sdram_pocket` `v_mode` -> `q_a` | -0.117 (s8, slow 0C) |
+| `psram_sync` psram1 `st` -> ddram `b_wd` / VDP1 VRAM FIFO read (the `wnext` load) | -0.015 (s8) |
+| VDP1 `VRAM_A` -> ddram `vdp1vram_last` (hold, counter[0] -> counter[1]) | -0.072 (s9, fast 85C) |
+
+| Seed | ALMs needed | LABs | Worst setup | Worst hold |
+|---|---|---|---|---|
+| 35 | 18,215 | 1,848 / 1,848 | +0.021 (slow 85C, counter[1]) | +0.094 (fast 0C, counter[1]) |
+| 36 | 18,205 | 1,848 / 1,848 | +0.095 (slow 85C, counter[1]) | +0.065 (fast 0C, clk_74a) |
+| **33** | **18,178** | **1,847 / 1,848** | **+0.072** (slow 0C, counter[1]) | **+0.111** (fast 0C, counter[0]) |
+
+Seed 33 meets setup, hold, recovery and removal at every corner (removal +0.410, clk_74a). RAM blocks: 305 of 308,
+DSP 45 of 66.
