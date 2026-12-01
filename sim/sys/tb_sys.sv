@@ -1252,6 +1252,44 @@ end
 always @(posedge dut.saturn.clk_ram) if (v1p && dut.saturn.mem.fb.sr_req) begin
 	if (dut.saturn.mem.fb.sr_we) v1_srw++; else v1_srr++;
 end
+// +V1PERF: one line per pocket frame of where VDP1P's draw spends clk_sys cycles (busy = CMD_ST not idle; fbwait =
+// a draw strobe held by FB_RDY; rmw = cycles from a draw read's strobe to its data; vram = a VRAM read not ready;
+// cpu = CPU_VRAM_BUSY), commands cut by a frame start, the draw time of the last list, and the frame buffer engine's
+// clk_ram cycles (stall = FIFO at STALL, held = a write queued but held by the display, sr = SRAM busy).
+bit v1perf = 0;
+initial v1perf = $test$plusargs("V1PERF");
+integer pf_busy = 0, pf_fbw = 0, pf_rmw = 0, pf_nrmw = 0, pf_vram = 0, pf_pat = 0, pf_cpu = 0, pf_cut = 0, pf_t = 0, pf_end = -1;
+integer pf_stall = 0, pf_held = 0, pf_sr = 0, pf_wr = 0;
+reg pf_vbl_q = 1'b1, pf_run = 1'b0;
+always @(posedge clk_sys) if (v1perf) begin
+	if (`SAT.VDP1.FRAME_START) begin
+		if (`SAT.VDP1.CMD_ST != 0) pf_cut++;
+		pf_t = 0; pf_run = 1'b1;
+	end else if (pf_run) pf_t++;
+	if (`SAT.VDP1.DRAW_END && pf_run) begin pf_end = pf_t; pf_run = 1'b0; end
+	if (`SAT.VDP1.CMD_ST != 0) begin
+		pf_busy++;
+		if (`SAT.VDP1.FBD_ST != 0 && !`SAT.VDP1.FB_RDY) pf_fbw++;
+		if (`SAT.VDP1.FBD_ST >= 2 && `SAT.VDP1.FBD_ST <= 4) pf_rmw++;
+		if (`SAT.VDP1.FBD_ST == 4 && `SAT.VDP1.FB_RDY) pf_nrmw++;
+		if (`SAT.VDP1.VRAM_ST != 0 && !`SAT.VDP1.VRAM_RDY) pf_vram++;
+		if (`SAT.VDP1.PAT_PREREAD_WAIT) pf_pat++;
+		if (`SAT.VDP1.CPU_VRAM_BUSY) pf_cpu++;
+	end
+	pf_vbl_q <= `SAT.VBL_N;
+	if (!`SAT.VBL_N && pf_vbl_q) begin
+		$fdisplay(ftrace, "%0t V1PERF f%0d busy %0d fbwait %0d rmw %0d n %0d vram %0d pat %0d cpu %0d | cut %0d end %0d | stall %0d held %0d sr %0d wr %0d",
+			$time, frame_no, pf_busy, pf_fbw, pf_rmw, pf_nrmw, pf_vram, pf_pat, pf_cpu, pf_cut, pf_end, pf_stall, pf_held, pf_sr, pf_wr);
+		pf_busy = 0; pf_fbw = 0; pf_rmw = 0; pf_nrmw = 0; pf_vram = 0; pf_pat = 0; pf_cpu = 0; pf_cut = 0; pf_end = -1;
+		pf_stall = 0; pf_held = 0; pf_sr = 0; pf_wr = 0;
+	end
+end
+always @(posedge dut.saturn.mem.fb.clk_ram) if (v1perf) begin
+	if (dut.saturn.mem.fb.stall) pf_stall++;
+	if (dut.saturn.mem.fb.es == 0 && dut.saturn.mem.fb.ne && dut.saturn.mem.fb.sr_ready && !dut.saturn.mem.fb.aok) pf_held++;
+	if (!dut.saturn.mem.fb.sr_ready) pf_sr++;
+	if (dut.saturn.mem.fb.sr_req && dut.saturn.mem.fb.sr_we) pf_wr++;
+end
 // +CMDPROBE=<frame>: from that pocket frame, for 3 frames and at most 400 lines, each command word VDP1 latches next
 // to the PSRAM1 model word at its address, then the vertex/origin registers when the command's read completes
 integer cmdprobe = -1, cmdp_n = 0;

@@ -935,3 +935,20 @@ are 3 (-0.041), 14 (-0.033), 29 (-0.051) and 9 (-0.072 hold). The failing paths,
 
 Seed 33 meets setup, hold, recovery and removal at every corner (removal +0.410, clk_74a). RAM blocks: 305 of 308,
 DSP 45 of 66.
+
+## Fill read-ahead (2026-12-01)
+
+v0.1.10-t2 with the display read-ahead between the words of a fill in `vdp1_fb_pocket` (docs/memory.md section 2,
+"Display read-ahead"), fitted on one processor (`tools/qflow.sh`). A first spelling issued the read-ahead from the
+fill state and returned to it: it fit but lengthened `pf_on` / `FB_SEL` -> `FB0_Q` and `pf_on` -> `sr_a`, and 13 seeds
+missed setup by 0.19 to 1.21 ns. The fill now hands back to es 0, whose read-ahead branch is unchanged, and resumes
+at its word (+29 ALMs over t2 at seed 33).
+
+| Seed | ALMs needed | LABs | Worst setup |
+|---|---|---|---|
+| 33 | 18,207 | | -0.386 |
+| 35 | 18,214 | | -0.138 |
+| **36** | **18,218** | **1,848 / 1,848** | **+0.056** (slow 85C, counter[1]) |
+
+Seed 36 meets setup, hold (+0.084, fast 0C, counter[0]), recovery and removal (+0.423, clk_74a) at every corner. RAM
+blocks: 305 of 308, DSP 45 of 66.

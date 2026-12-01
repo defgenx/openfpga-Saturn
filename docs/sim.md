@@ -40,3 +40,25 @@ sim/sys/replay.sh <run dir> quit
 `<seconds> CMD <CR1> <CR2> <CR3> <CR4> HIRQ=<hirq>`. A game's command sequence from an emulator that logs the same
 fields can then be compared with the core's line by line, and a sequence can be turned into a `sim/cdb` script
 (`docs/cdb-hle.md` section 8) to replay it on the CD block bench in minutes.
+
+## Frame bench (`sim/fbperf`)
+
+`tb_fbperf` draws VDP1 command lists from a VRAM image through VDP1P, `vdp1_fb_pocket` (SRAM model and M10K) and
+`ddram_pocket` with the PSRAM model, under 352x224 NTSC display timing. It writes the registers the way Sega Rally
+does: PTMR 2, then FBCR 3 (frame change) and 2 in turn at each VBlank-OUT, so each list gets two frames (33.4 ms).
+A list takes about 12 s, so a change to the framebuffer engine is measured in a minute instead of a full-system run.
+
+```sh
+<tb_sys run> +DUMPAT=<frame>                                  # writes vdp1vram.bin in the run directory
+make -C sim/fbperf run VRAM=<run dir>/vdp1vram.bin LISTS=4    # B=<dir> keeps a second build apart
+```
+
+Per list it prints:
+
+* `done` with the draw time, or `CUT` with the time the next frame start stopped it.
+* The commands and pixels drawn, and where VDP1P's clk_sys cycles went (`fbwait`, `rmw`, `vram`, `pat`).
+* The engine's clk_ram cycles: FIFO at STALL, writes held by the display, SRAM busy, and the cycles per engine state.
+* A hash of the display output over the list and of the SRAM FB0 words at its end, to check that a change leaves the
+  picture identical.
+
+`tb_sys +V1PERF` writes the same counts per pocket frame to `trace.log` in a full-system run.

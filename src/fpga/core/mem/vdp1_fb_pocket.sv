@@ -287,6 +287,7 @@ reg [16:0] last0, last1;
 reg  [2:0] es = 3'd0;
 reg        e_b, trk, e_c = 1'b0, e_fl = 1'b0, e_ret = 1'b0;
 reg  [2:0] fk;                             // fill: word in the block
+reg        f_res = 1'b0;                   // a fill left for a read-ahead read: es 0 resumes it at fk
 reg  [4:0] dph = 5'd31;                    // clk_ram since the last display read of the SRAM (saturates)
 reg  [3:0] sn = 4'd0;                      // FB_DISP_SOON over the last 4 clk_ram: the first pixel's read is 3 later
 reg  [4:0] age1 = 5'd31;                   // clk_ram since FB1's display address changed (saturates)
@@ -349,7 +350,7 @@ always @(posedge clk_ram) begin
 	if (pf_done && pf_live) pf_d[pf_rp ^ pf_cnt[0]] <= sr_q;
 	if (pf_done) pf_sa <= pf_sa + 17'd256;
 	if (dr_q != FB_DRAW0 || FB_MODE3) pf_on <= 1'b0;
-	if (rst) begin rptr <= 9'd0; rd_ack <= rd_t; es <= 3'd0; have0 <= 1'b0; have1 <= 1'b0; e_ret <= 1'b0; pf_on <= 1'b0; end
+	if (rst) begin rptr <= 9'd0; rd_ack <= rd_t; es <= 3'd0; f_res <= 1'b0; have0 <= 1'b0; have1 <= 1'b0; e_ret <= 1'b0; pf_on <= 1'b0; end
 	else if ((es == 3'd0 || es == 3'd5) && (dn0 || dn1)) begin
 		// display read; from a fill (es 5) it returns there, the fill's progress (fk) kept. A read restarts the
 		// read-ahead after it.
@@ -380,7 +381,7 @@ always @(posedge clk_ram) begin
 			// read-ahead below 2 words: ahead of everything else
 			sr_req <= 1'b1; sr_we <= 1'b0; sr_a <= pf_sa; sr_be <= 2'b11; es <= 3'd7;
 		end else if (ne && sr_ready && aok) begin
-			if (wq[39]) begin fk <= 3'd0; es <= 3'd5; end   // fill: popped after its last word
+			if (wq[39]) begin if (!f_res) fk <= 3'd0; f_res <= 1'b0; es <= 3'd5; end   // fill: popped after its last word
 			else begin
 				sr_req <= 1'b1; sr_we <= 1'b1;
 				sr_a <= wq[38:22]; sr_be <= wq[21:20]; sr_d <= wq[15:0];
@@ -424,7 +425,9 @@ always @(posedge clk_ram) begin
 		if (sr_done) begin if (e_b) fb1_sq <= e_fl ? ev1 : sr_q; else FB0_Q <= e_fl ? ev0 : sr_q; es <= e_ret ? 3'd5 : 3'd0; end
 	end
 	3'd5: begin
-		if (wq[16 + fk] || (sr_ready && aok)) begin
+		// read-ahead below 2 words: es 0 issues it, then resumes the fill (its writes need the words ahead)
+		if (pf_go) begin f_res <= 1'b1; es <= 3'd0; end
+		else if (wq[16 + fk] || (sr_ready && aok)) begin
 			if (!wq[16 + fk]) begin
 				sr_req <= 1'b1; sr_we <= 1'b1; sr_a <= fill_a; sr_be <= 2'b11; sr_d <= wq[15:0];
 				if (disp_w(fill_a, FB_DRAW0)) pf_on <= 1'b0;

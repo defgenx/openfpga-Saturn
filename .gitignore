@@ -105,3 +105,4 @@ sim/sys/build*/
 sim/**/build*/
 firmware/**/build/
 release-tools/
+sim/fbperf/obj*

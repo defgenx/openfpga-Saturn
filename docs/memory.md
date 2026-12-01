@@ -159,8 +159,10 @@ After each SRAM display read the engine reads the following words back to back (
 2 registers (`pf_d`); a display address equal to the next expected one (`pf_head`) is served from there, its word and
 erase flag applied a clk_ram later as for a read. While both words are ahead (2 dots, 32 clk_ram), writes, fills and
 draw reads may run during the display: a write (8 clk_ram) then cannot delay a pixel past its dot. With one word or
-none the read-ahead goes before anything but a display read. Admitting writes with one word ahead is not enough: a
-write let in just before that word is served delays the refill past the next dot (`tb_fb_al`, 8 clk_sys).
+none the read-ahead goes before anything but a display read, between the words of a fill too (the fill hands back
+to es 0 for it and resumes at its word). Without that a fill begun on an active line stalls until blanking: each
+display read keeps the hold on and nothing refills the read-ahead. Admitting writes with one word ahead is not
+enough: a write let in just before that word is served delays the refill past the next dot (`tb_fb_al`, 8 clk_sys).
 Past a column end the read-ahead reads 2 words nobody asks for. A display address that is not the expected one (a line start, a
 jump) is an ordinary display read and restarts the read-ahead after it; the line-start and column 190-191 holds stay.
 
@@ -181,7 +183,10 @@ than tOHZ (20 ns); `tb_fb` checks it on every write.
 Why: games that redraw the whole screen every frame with VBlank erase and a frame change per frame (Duke Nukem 3D's
 title: TVMR 8, FBCR 3, about 128,000 pixels per frame) need the draw into either buffer to finish inside one frame;
 the frame change cuts an unfinished draw, and the rest of the picture is missing below the row it reached (row 109 in
-the FB1 draw of that title without the read-ahead).
+the FB1 draw of that title without the read-ahead). Sega Rally draws each list over two frames (FBCR 3 and 2 in
+turn); a busy one (203 commands, 248,000 pixels, `sim/fbperf` on a VRAM dump of the attract demo) takes 27.7 ms into
+FB1 and 28.6 ms into FB0 against 33.4 ms. Without the read-ahead between fill words the FB1 draw spent 18% of its time
+in a stalled fill and was cut at 187 commands: polygons missing at random places.
 
 Up to v0.2.19 the engine served queued writes first: while a game drew, SRAM pixels on display were read late or not
 at all and showed stale colours (FB1 right of column 192 on hardware). `tb_fb` G reproduces it: 1,623 errors before,
