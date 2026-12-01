@@ -952,3 +952,18 @@ at its word (+29 ALMs over t2 at seed 33).
 
 Seed 36 meets setup, hold (+0.084, fast 0C, counter[0]), recovery and removal (+0.423, clk_74a) at every corner. RAM
 blocks: 305 of 308, DSP 45 of 66.
+
+## Write merge (2026-12-01)
+
+v0.1.10 with the write merge in `vdp1_fb_pocket` (docs/memory.md section 2, "Write merge"), fitted on one processor
+(`tools/qflow.sh`). Two more M10K (`fa`, `ft`): 307 of 308. A first spelling kept the merging write's data and the
+forwarded slot in registers of its own: +72 ALMs in the engine, and seeds 36, 33, 35, 29, 14, 9 and 32 needed 1,852 to
+1,862 LABs. The merge stage now reads the write from `p_*` and the slot from `fa_a`, and does not merge across an `ft`
+write in the same edge (engine 509 ALMs, 454 in v0.1.10). `ft` must be read as `ft_r <= ft[...]`: read through a
+registered address and a second register it was not inferred as RAM (1,703 ALMs, 1,969-1,978 LABs).
+
+| Seed | ALMs needed | LABs | Worst setup | Worst hold |
+|---|---|---|---|---|
+| **29** | **18,210** | **1,848 / 1,848** | **+0.058** (slow 85C, counter[0]) | **+0.082** (fast 0C, counter[0]) |
+
+Seed 29 meets setup, hold, recovery and removal (+0.263, clk_74a) at every corner. DSP 45 of 66.

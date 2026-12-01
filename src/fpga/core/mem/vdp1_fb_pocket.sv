@@ -14,9 +14,9 @@
 // draw / CPU write into a flagged block opens it; leaving it queues one fill entry for its unwritten words.
 //
 // SRAM access rules (they hold for FB0 and for the FB1 tail):
-//   * draw and CPU writes are posted into one 256 entry FIFO one clk_sys after the strobe (two for one that opens
-//     a block); the engine on clk_ram drains it ahead of everything else. FB_RDY goes low while it holds STALL
-//     entries or more. Erase writes (FB_DRAW0 says which buffer is displayed) are never queued.
+//   * draw and CPU writes are posted into one 256 entry FIFO two clk_sys after the strobe, or merged into the queued
+//     entry of the same word; the engine on clk_ram drains it ahead of everything else. FB_RDY goes low while it holds
+//     STALL entries or more. Erase writes (FB_DRAW0 says which buffer is displayed) are never queued.
 //   * a read strobe (draw read, CPU read; its rising edge) holds FB_RDY low until the data is in FBn_Q
 //   * the display read has no strobe: whenever FBn_A changes to an address that no write strobe accompanied, FBn_Q is
 //     refreshed (about SRAM_CYC * 2 clk_ram later). An erase write to the pixel just displayed does not disturb FBn_Q.
@@ -190,7 +190,7 @@ always @(posedge clk_sys) begin rdd0 <= FB0_RD; rdd1 <= FB1_RD; end
 wire       s0_w0 = |FB0_WE && FB_DRAW0 && in0, s0_w1 = |FB1_WE && !FB_DRAW0 && t1;
 wire       s0_r0 = FB0_RD && !rdd0, s0_r1 = FB1_RD && !rdd1 && t1;   // CPU reads hold FBn_RD until FB_RDY
 wire       s0_b  = !(s0_w0 || s0_r0);
-reg        p_w = 1'b0, p_r = 1'b0, p_def = 1'b0, p_b, p_oor;
+reg        p_w = 1'b0, p_r = 1'b0, p_b, p_oor;
 reg        rd_t = 1'b0, rd_ack = 1'b0;    // read strobe handshake: toggle on clk_sys, ack on clk_ram
 reg [16:0] p_i;
 reg  [1:0] p_be;
@@ -219,12 +219,14 @@ wire [13:0] p_s   = blk(FB_MODE3, p_sa);
 wire        hit   = ob_v && ob_s == p_s;
 wire        hitw  = hit && ob_m[p_k];
 wire [15:0] p_ev  = p_b ? ev1 : ev0;
-// first write into a flagged block: its own push follows a clk_sys later (p_def). Not when FB_SEL flipped after the
+// first write into a flagged block: the fill of the block it closes goes first. Not when FB_SEL flipped after the
 // strobe: FBn_A then points at the display address, which the clear would hit.
 wire        p_open = p_w && !hit && p_fl && p_b != FB_DRAW0;
-wire        p_mrg  = p_def || (hit && !hitw);
-wire        pushw  = (p_w && !p_open) || p_def;
-wire        close  = ob_v && (p_open || (ob_b == FB_DRAW0 && !p_w && !p_def));   // opening another, or ob displayed
+wire        p_mrg  = p_open || (hit && !hitw);
+// s2: a write in its merge stage, the clk_sys after p_w, pushed or merged there. Its p_* still hold (strobes are two
+// clk_sys apart); s2_mrg is p_mrg of the clk_sys before, as the open block has changed since.
+reg         s2_v = 1'b0, s2_mrg, s2_cm;
+wire        close  = ob_v && (p_open || (ob_b == FB_DRAW0 && !p_w && !s2_v));   // opening another, or ob displayed
 assign clr0 = p_open && !p_b;
 assign clr1 = p_open && p_b;
 
@@ -245,9 +247,32 @@ reg  [7:0] wra;                            // registered read address: the RAM o
 wire [39:0] wq = wf[wra];
 always @(posedge clk_ram) wra <= rptr[7:0];
 
-wire [39:0] wd = close ? {1'b1, ob_s, 1'b0, ob_m, ob_ev}
-                       : {1'b0, p_sa, p_mrg ? 2'b11 : p_be, 4'h0,
-                          p_mrg ? {p_be[1] ? p_d[15:8] : p_ev[15:8], p_be[0] ? p_d[7:0] : p_ev[7:0]} : p_d};
+// write merge (docs/memory.md section 2, "Write merge"): a write whose word's last write is still queued, 2 slots or
+// more ahead of the engine, with byte enables covering it, replaces that entry. fa: each slot's {fill, SRAM word, byte
+// enables}, written with wf. ft: the slot of the last push per 16 x 16 pixel tile (hash of the index), read at the
+// strobe; fa_a is that slot in s2. A read in the edge of an ft write gets the old slot: that write does not merge.
+function automatic [7:0] hsh(input [16:0] i);
+	hsh = {i[11:8], i[3:0]};
+endfunction
+(* ramstyle = "M10K, no_rw_check" *) reg [19:0] fa [0:255];
+(* ramstyle = "M10K, no_rw_check" *) reg  [7:0] ft [0:255];
+integer fz;
+initial for (fz = 0; fz < 256; fz = fz + 1) begin fa[fz] = 20'd0; ft[fz] = 8'd0; end   // the M10K power-up contents
+reg  [7:0] ft_r, fa_a, tw_h;
+reg        tw_v = 1'b0;                    // ft written at the last edge, at tw_h
+wire [7:0] p_h = hsh(p_i);
+wire [19:0] fa_q = fa[fa_a];
+wire [1:0] s2_be = s2_mrg ? 2'b11 : p_be;
+wire [7:0] m_d = fa_a - rptr[7:0];
+wire       m_ok = s2_cm && !fa_q[19] && fa_q[18:2] == p_sa && !(|(fa_q[1:0] & ~s2_be))
+                  && |m_d[7:1] && {1'b0, m_d} < occ;
+wire       push_f = close && !(&ob_m);     // a block written in full needs no fill
+wire       wr_m = s2_v && m_ok, wr_p = (s2_v && !m_ok) || push_f;   // s2_v and push_f never together
+wire       wf_we = (wr_p && !full) || wr_m;
+wire [7:0] wf_wa = wr_m ? fa_a : wptr[7:0];
+wire [39:0] wd = push_f ? {1'b1, ob_s, 1'b0, ob_m, ob_ev}
+                        : {1'b0, p_sa, s2_be, 4'h0,
+                           s2_mrg ? {p_be[1] ? p_d[15:8] : p_ev[15:8], p_be[0] ? p_d[7:0] : p_ev[7:0]} : p_d};
 
 reg  [7:0] wf_drop = 8'd0;
 assign dbg_drop = wf_drop;
@@ -258,11 +283,16 @@ reg [16:0] sup0 = 17'h1FFFF, sup1 = 17'h1FFFF;   // index of the last write stro
 reg        dr_q = 1'b0;
 
 always @(posedge clk_sys) begin
-	p_def <= !rst && p_open;
+	if (wf_we) begin wf[wf_wa] <= wd; fa[wf_wa] <= push_f ? 20'h80000 : {1'b0, p_sa, s2_be}; end
+	ft_r <= ft[hsh(s0_b ? i1 : i0)]; fa_a <= ft_r;
+	if (s2_v && !m_ok) ft[p_h] <= wptr[7:0];
+	tw_v <= s2_v && !m_ok; tw_h <= p_h;
+	s2_v <= !rst && p_w;
+	if (p_w) begin s2_mrg <= p_mrg; s2_cm <= !p_open && !(tw_v && tw_h == p_h); end
 	if (rst) begin wptr <= 9'd0; ob_v <= 1'b0; end
 	else begin
-		if (pushw || (close && !(&ob_m))) begin   // a block written in full needs no fill
-			if (!full) begin wf[wptr[7:0]] <= wd; wptr <= wptr + 1'd1; end
+		if (wr_p) begin
+			if (!full) wptr <= wptr + 1'd1;
 			else if (wf_drop != 8'hFF) wf_drop <= wf_drop + 1'd1;
 		end
 		if (p_open) begin ob_v <= 1'b1; ob_b <= p_b; ob_s <= p_s; ob_ev <= p_ev; ob_m <= 8'd1 << p_k; end

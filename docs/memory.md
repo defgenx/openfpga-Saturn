@@ -97,9 +97,9 @@ buffer is an erase (VDP1P drives `EWDR` and the erase strobe there; draw and CPU
 
 A horizontal span that covers whole blocks costs one SRAM write per pixel, as without the erase. The flag is read at
 the strobe (port addressed by FBn_A) and written in the next clk_sys; this relies on VDP1P's FB_ST: draw-side strobes are
-two clk_sys apart and FBn_A holds for the clk_sys after one. All writes are posted one clk_sys after their strobe (two
-for an opening write) into one 256 x 40 FIFO (one M10K, the second FIFO and its arbitration are gone); FB_RDY is low
-while it holds 192 entries or more. A fill carries its erase value because the open block of a buffer is closed at the
+two clk_sys apart and FBn_A holds for the clk_sys after one. All writes are posted two clk_sys after their strobe
+into one 256 x 40 FIFO (one M10K, the second FIFO and its arbitration are gone), the fill of the block an opening
+write closes one clk_sys before it; FB_RDY is low while it holds 192 entries or more. A fill carries its erase value because the open block of a buffer is closed at the
 frame change, when the frame erase of that buffer may already latch a new `EWDR`.
 
 The RAM stores 1 for "block in the SRAM", so its power-up zeros flag every block with erase value 0: the SRAM's
@@ -113,6 +113,30 @@ What differs from MiSTer:
 * A VBlank erase cut short by the end of VBlank leaves the block it was in unerased (MiSTer has its first words erased).
 * Flags are kept per block number, so an FB_MODE3 change reinterprets them until the next erase (and a fill queued
   before the change writes the wrong words).
+
+### Write merge
+
+VDP1 writes most pixels several times in one list: the lines of a distorted sprite or polygon overlap their neighbours,
+and nearer polygons cover farther ones. In a busy Sega Rally list (below) 178,000 of 248,000 writes hit a word already
+written in that list, 115,000 of them within 192 writes of the last one. A write whose word still has an entry in the
+FIFO replaces that entry instead of taking an SRAM cycle of its own:
+
+* `fa` (256 x 20, one M10K) holds each slot's {fill, SRAM word, byte enables}, written with the slot.
+* `ft` (256 x 8, one M10K) holds the slot of the last push per hash of the index: x[3:0] and y[3:0], a 16 x 16 pixel
+  tile. It is read at the strobe and written two clk_sys later. A write whose read falls in the edge of an `ft` write
+  to the same hash does not merge (the read may return the old slot).
+* In the clk_sys after `p_w` the write merges when that slot's `fa` entry is the same SRAM word, its byte enables are a
+  subset of the new ones, and the slot is 2 or more ahead of the engine's read pointer and still queued. The entry
+  takes the new data and byte enables; otherwise the write is pushed as before.
+
+The slot `ft` names is always the latest write of its word when the word matches: a later push of the word has the
+same hash and would have replaced it, and a merge leaves its slot the latest. So no older entry overtakes a newer one, and reads still wait for the FIFO to
+empty. Opening writes are never merged; fills never match (`fa` bit 19). A write strobed before a frame change and
+merged after it lands in an entry of its own buffer, as its push would, and `disp_w` still drops the read-ahead when
+the engine pops it.
+
+On that list the FB1 draw takes 20.2 ms (27.7 without the merge) and the FB0 draw 22.1 ms (28.6), with the same
+display and SRAM contents (`sim/fbperf` hashes).
 
 ### Draw handshake
 
@@ -185,7 +209,7 @@ title: TVMR 8, FBCR 3, about 128,000 pixels per frame) need the draw into either
 the frame change cuts an unfinished draw, and the rest of the picture is missing below the row it reached (row 109 in
 the FB1 draw of that title without the read-ahead). Sega Rally draws each list over two frames (FBCR 3 and 2 in
 turn); a busy one (203 commands, 248,000 pixels, `sim/fbperf` on a VRAM dump of the attract demo) takes 27.7 ms into
-FB1 and 28.6 ms into FB0 against 33.4 ms. Without the read-ahead between fill words the FB1 draw spent 18% of its time
+FB1 and 28.6 ms into FB0 against 33.4 ms (20.2 and 22.1 ms with the write merge). Without the read-ahead between fill words the FB1 draw spent 18% of its time
 in a stalled fill and was cut at 187 commands: polygons missing at random places.
 
 Up to v0.2.19 the engine served queued writes first: while a game drew, SRAM pixels on display were read late or not
