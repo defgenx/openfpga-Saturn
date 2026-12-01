@@ -964,6 +964,6 @@ registered address and a second register it was not inferred as RAM (1,703 ALMs,
 
 | Seed | ALMs needed | LABs | Worst setup | Worst hold |
 |---|---|---|---|---|
-| **29** | **18,210** | **1,848 / 1,848** | **+0.058** (slow 85C, counter[0]) | **+0.082** (fast 0C, counter[0]) |
+| **29 (v0.1.11)** | **18,210** | **1,848 / 1,848** | **+0.058** (slow 85C, counter[0]) | **+0.082** (fast 0C, counter[0]) |
 
 Seed 29 meets setup, hold, recovery and removal (+0.263, clk_74a) at every corner. DSP 45 of 66.
