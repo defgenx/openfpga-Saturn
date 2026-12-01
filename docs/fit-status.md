@@ -948,7 +948,7 @@ at its word (+29 ALMs over t2 at seed 33).
 |---|---|---|---|
 | 33 | 18,207 | | -0.386 |
 | 35 | 18,214 | | -0.138 |
-| **36** | **18,218** | **1,848 / 1,848** | **+0.056** (slow 85C, counter[1]) |
+| **36 (v0.1.10)** | **18,218** | **1,848 / 1,848** | **+0.056** (slow 85C, counter[1]) |
 
 Seed 36 meets setup, hold (+0.084, fast 0C, counter[0]), recovery and removal (+0.423, clk_74a) at every corner. RAM
 blocks: 305 of 308, DSP 45 of 66.
