@@ -54,7 +54,8 @@ options:
   --data-path DATA_PATH
                         folder of the track files seen from the JSON's folder (default '': the JSON goes next to them)
   --ramcart-db RAMCART_DB
-                        MiSTer saturn_ramcart.txt for the RAM cartridge request
+                        MiSTer saturn_ramcart.txt for the RAM cartridge request (default: the copy built
+                        into this tool)
   --merge {auto,always,never}
                         concatenate the track files into one image (always, the default with --card or no argument:
                         the .json and the disc slot both use the image; auto, the default for one .cue: only above 24

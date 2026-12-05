@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	_ "embed"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -292,11 +293,27 @@ func floorDiv(a, b int64) int64 {
 
 func floorMod(a, b int64) int64 { return a - floorDiv(a, b)*b }
 
-func lookupCart(db, uuid string) int {
-	raw, err := os.ReadFile(db)
-	if err != nil {
-		return 0
+// builtinRamcart is MiSTer's releases/saturn_ramcart.txt, used when --ramcart-db names no file.
+//
+//go:embed saturn_ramcart.txt
+var builtinRamcart []byte
+
+// ramcartText is the database: the file ramcartDB names, or the built-in one when ramcartDB is "".
+func ramcartText(ramcartDB string) []byte {
+	if ramcartDB == "" {
+		return builtinRamcart
 	}
+	if !isFile(ramcartDB) {
+		return nil
+	}
+	raw, err := os.ReadFile(ramcartDB)
+	if err != nil {
+		return nil
+	}
+	return raw
+}
+
+func lookupCart(raw []byte, uuid string) int {
 	raw = bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))
 	text := strings.ToValidUTF8(string(raw), "�")
 	text = strings.ReplaceAll(text, "\r\n", "\n")
@@ -369,8 +386,8 @@ func bootHeader(trk []track, files []cueFile, ramcartDB string) ([]byte, string,
 			uuid = pyUpper(latin1(pn))
 		}
 	}
-	if uuid != "" && ramcartDB != "" && isFile(ramcartDB) {
-		cart = lookupCart(ramcartDB, uuid)
+	if uuid != "" {
+		cart = lookupCart(ramcartText(ramcartDB), uuid)
 	}
 	return append(hdr, byte(cart), 0xA1, 0, 0), uuid, cart, nil
 }

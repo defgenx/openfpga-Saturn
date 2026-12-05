@@ -50,7 +50,7 @@ and then locked the game (issue 3; measured in `sim/sys` against `ssref`, fixed 
 (`dataslot_allcomplete`). `saturn_pocket` adds "PLL has locked once" and synchronises the result into `clk_sys`.
 The PLL relock caused by a dot-clock change does not reset the Saturn (as in MiSTer). Region 0 uses the area symbol
 of the disc header; 1/2/3 force Japan (1), USA (4), Europe (0xC). `Cartridge` uses MiSTer's `cart_sel` values; Auto takes
-the RAM cartridge request of the disc header (`Saturn-prepare-card --ramcart-db`).
+the RAM cartridge request of the disc header (the RAM cart database of `Saturn-prepare-card`, docs/cd.md section 4).
 
 ### Host handshake
 

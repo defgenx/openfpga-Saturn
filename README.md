@@ -96,6 +96,9 @@ If something goes wrong:
   game's `.json` (not a `.bin`).
 * "ID undefined" when picking a `.json`: the disc has more than 24 track files and was prepared with `--merge never`;
   run `Saturn-prepare-card` again without it.
+* A game that needs the RAM cartridge (Waku Waku 7, Metal Slug, The King of Fighters '96, ...) goes black after its
+  first screens: run `Saturn-prepare-card` again, or set **Core Settings / Cartridge** by hand
+  ([RAM cartridge](INSTALL.md#saves)).
 * "Backup RAM cannot be used": press Start to continue (see [Saves](INSTALL.md#saves)).
 
 More details: [INSTALL.md](INSTALL.md), [docs/cd.md](docs/cd.md).

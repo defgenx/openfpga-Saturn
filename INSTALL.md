@@ -123,6 +123,13 @@ a game's `.json` to keep its saves.
 *ROM 2 MB*, then load your dump of the cartridge (`.bin` or `.rom`, up to 2 MB) with *Core Settings -> Cartridge ROM*,
 as MiSTer's "Load cartridge". The core restarts with it. Auto never picks the ROM cartridge, as on MiSTer.
 
+**RAM cartridge** (Waku Waku 7, Metal Slug, The King of Fighters '96 and '97, X-Men vs. Street Fighter, Vampire
+Savior and the other games of MiSTer's list): the tool records in each game's `.toc` the RAM cartridge MiSTer gives
+that disc, and *Cartridge: Auto* plugs it in. A game that needs one goes black after its first screens without it.
+Games prepared with a tool older than v0.1.12 carry no such record: run the tool again (it asks before rewriting the
+`.toc`), or set *Core Settings -> Cartridge* to *RAM 4 MB* (*RAM 1 MB* for The King of Fighters '96, Real Bout Garou
+Densetsu and Samurai Spirits Amakusa Kourin, which show broken pictures with 4 MB) and back to *Auto* for other games.
+
 ## 4. Start it
 
 On the Pocket: *openFPGA -> Sega Saturn*.

@@ -147,8 +147,9 @@ Saturn-prepare-card game.cue -o out/ [--data-path P] [--ramcart-db saturn_ramcar
 ```
 
 `--merge auto` concatenates the files into one `.img` when the cue has more than 24 files (the number of file slots).
-`--ramcart-db` takes MiSTer's `saturn_ramcart.txt` and puts the 1M/4M RAM cartridge request into the boot header,
-as Main_MiSTer does after its database lookup.
+The 1M/4M RAM cartridge request goes into the boot header from MiSTer's `saturn_ramcart.txt` looked up by the product
+number, as Main_MiSTer does: the copy built into the tool (`tools/prepare-card/saturn_ramcart.txt`), or the file
+`--ramcart-db` names (a name that is not a file gives no request).
 
 `data_path` (`--data-path`) is the tracks' folder seen from the folder the JSON goes to, with a trailing `/`; leave
 it empty and put the JSON next to the tracks (section 3). The track `filename`s are relative to the cue's folder; a
