@@ -509,6 +509,7 @@ reg [31:0] pc_q;
 reg [31:0] pcr [0:511]; int pcr_i = 0; bit ring_dumped = 0;
 reg [26:0] bra [0:255]; reg [31:0] brd [0:255]; reg bwr [0:255]; int bri = 0;
 // +RINGPC=<hex>: dump the rings when the MSH PC reaches that address (default: the first PC in 06000600-060006ff)
+// core.PC is the fetch address: the two words after a taken branch are fetched too, so trigger on a later word.
 reg [31:0] ring_pc = 32'd0; bit ring_pc_on = 0; string dump_dir;
 initial ring_pc_on = $value$plusargs("RINGPC=%h", ring_pc);
 reg [19:0] pc_reg_q = 20'hFFFFF;
