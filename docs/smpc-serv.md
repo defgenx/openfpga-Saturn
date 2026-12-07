@@ -8,6 +8,15 @@ It follows `SMPC_HLE.sv`; mouse, 3D pad, analog pads and keyboard are not implem
 SERV runs about one instruction per 5 ticks (0.25 us), so the command path is hand-shortened and waits on the hardware
 timestamp.
 
+## RTC
+The Pocket sends its clock once, with the `0x0090` command during boot (date BCD in host parameter register 0x24, time in
+0x28). `saturn_pocket.sv` copies the payload at that command and flips the `EXT_RTC[64]` toggle. The Saturn is in reset
+while the slots load, so the firmware sees the toggle at Reset Exit and only reads `EXT_RTC` then (`rtc_load`). By that time
+the `0x0082` slot write requests have reused 0x24 for their sizes, so reading the bridge register live gives month 0 and
+day 0. The loaded time is the command's, a few seconds behind; `rtc_tick` then counts seconds.
+Games read the date: Waku Waku 7 picks its stage background by month (`month - 1` indexes a 12-entry name table), and
+month 0 makes it ask GFS for a file name that does not exist and retry forever (black screen after the loading screens).
+
 ## Verification
 `make -C sim smpc HLE=SMPC_SERV` (LLE HMCS400 vs SMPC_SERV, same stimulus and tolerances as the HLE run): SR and OREG0-31
 identical in every dump; timing violations 0 at the harness tolerances (60 ticks commands, 800 ticks pad polls).

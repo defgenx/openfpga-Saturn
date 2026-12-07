@@ -198,6 +198,8 @@ Not done (estimates):
 Observation (not changed): `rtc_valid` of `core_bridge_cmd` is a level that stays high after the first RTC command, while
 `saturn_pocket` treats it as a pulse (`rtc_dly <= 2'b01` on every clock), so `rtc_tog` never toggles and the SMPC never gets
 the Pocket's time through `rtc_load`. An edge detector on `rtc_valid` would fix it.
+Both RTC items are undone since: the edge detector is in, and the payload copy is back, because the SMPC reads it at Reset
+Exit, after the slot commands have reused 0x24 (`docs/smpc-serv.md` "RTC").
 
 
 ## Timing round 3 (branch `memfix`, 2026-11-01)

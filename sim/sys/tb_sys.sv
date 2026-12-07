@@ -1132,6 +1132,12 @@ initial begin : smpc_inject
 	end
 end
 
+`ifdef POCKET_SMPC_SERV
+// The SMPC firmware's EXT_RTC reads (rtc_load): the date and time the games get from INTBACK
+always @(posedge clk_sys) if (`SAT.SMPC.dgo && !`SAT.SMPC.dwe && `SAT.SMPC.sel_mm && (`SAT.SMPC.mi == 8'h08 || `SAT.SMPC.mi == 8'h09))
+	$fdisplay(ftrace, "%0t SMPC RTC load EXT_RTC word %0d = %08h", $time, `SAT.SMPC.mi[0], `SAT.SMPC.mm_q);
+`endif
+
 // SMPC output pins, and per 1 ms window: VS_N / DE (HBL_N & VBL_N) / IRL / ACS2_N toggles, as the debug overlay's
 // activity detectors count them (docs/debug-overlay.md), plus the overlay's own dbg_alive
 reg [8:0] pins_q = 9'hx;
