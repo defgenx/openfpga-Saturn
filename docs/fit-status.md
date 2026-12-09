@@ -198,8 +198,9 @@ Not done (estimates):
 Observation (not changed): `rtc_valid` of `core_bridge_cmd` is a level that stays high after the first RTC command, while
 `saturn_pocket` treats it as a pulse (`rtc_dly <= 2'b01` on every clock), so `rtc_tog` never toggles and the SMPC never gets
 the Pocket's time through `rtc_load`. An edge detector on `rtc_valid` would fix it.
-Both RTC items are undone since: the edge detector is in, and the payload copy is back, because the SMPC reads it at Reset
-Exit, after the slot commands have reused 0x24 (`docs/smpc-serv.md` "RTC").
+Both RTC items: the edge detector is in. The date cannot be read live, because the SMPC reads it at Reset Exit, after the
+slot commands have reused 0x24 (`docs/smpc-serv.md` "RTC"); keeping it in logic gave no closing fit (section "RTC date
+copy"), so the SMPC firmware replaces a date that is not one.
 
 
 ## Timing round 3 (branch `memfix`, 2026-11-01)
@@ -969,3 +970,23 @@ registered address and a second register it was not inferred as RAM (1,703 ALMs,
 | **29 (v0.1.11)** | **18,210** | **1,848 / 1,848** | **+0.058** (slow 85C, counter[0]) | **+0.082** (fast 0C, counter[0]) |
 
 Seed 29 meets setup, hold, recovery and removal (+0.263, clk_74a) at every corner. DSP 45 of 66.
+
+## RTC date copy (2026-12-08)
+
+v0.1.11 with the date of the RTC command kept for the SMPC (`docs/smpc-serv.md` "RTC"), fitted on one processor.
+The whole 48-bit payload in flip-flops: seed 29 missed setup (-0.77), five seeds needed 1,851 LABs. The date alone (21
+flip-flops), 30 seeds (29, 36, 33, 35, 14, 9, 32, 7, 21, 1, 3, 8, 6, 30, 25, 20, 12, 2, 5, 11, 4, 10, 13, 15 to 19, 22, 23):
+18 need 1,849 to 1,854 LABs, 12 fit and none closes (18,144 to 18,245 ALMs; nearest 16 at -0.074 and 3 at -0.137). The
+failing paths are in `vdp1_fb_pocket`, `eq1` / `pf_on` -> `last1` / `FB0_Q` (seed 32: -0.219). The date as one word of the
+last free M10K, 37 seeds (1 to 25 except 24, 29, 30, 32, 33, 35, 36, 40 to 46): 31 need 1,849 to 1,858 LABs, 6 fit and
+none closes (nearest 46 at -0.300, 33 at -0.390). No copy, `core_bridge_cmd` ignoring host writes to 0x24 after the first
+RTC command (one more input on that write enable), 41 seeds (1 to 25 except 24, 29, 30, 32, 33, 35, 36, 40 to 50): 33 need
+1,849 to 1,865 LABs (seed 29: 1,850), 8 fit and none closes (nearest 46 at -0.042, 10 at -0.083).
+v0.1.11 itself at seed 29 still gives the released fit (18,210 ALMs, +0.058). The release keeps that netlist: only the
+SMPC firmware changes (its ROM contents), and seed 29 gives the same fit.
+
+| Seed | ALMs needed | LABs | Worst setup | Worst hold |
+|---|---|---|---|---|
+| **29 (v0.1.12-t2)** | **18,210** | **1,848 / 1,848** | **+0.058** (slow 85C, counter[0]) | **+0.082** (fast 0C, counter[0]) |
+
+Seed 29 meets setup, hold, recovery and removal (+0.263, clk_74a) at every corner. RAM blocks: 307 of 308, DSP 45 of 66.

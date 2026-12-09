@@ -289,26 +289,22 @@ wire [3:0] area_code = region_s2 == 2'd1 ? 4'h1 :
 assign PAL = (area_code >= 4'hA);
 
 // ---------------------------------------------------------------------------------- RTC (clk_74a -> SMPC)
-// The date register is the host's parameter register 0x24, which the next slot command overwrites with a size, and the SMPC
-// reads the payload only at Reset Exit: keep the copy taken at the RTC command (docs/smpc-serv.md "RTC").
+// The payload is the bridge's RTC registers, stable for the 2 clk_74a before the toggle flips. The SMPC reads it only at
+// Reset Exit, after the slot commands have reused the date register 0x24 (docs/smpc-serv.md "RTC").
 // MSM6242B layout: sec, min, hour, day, month (4 + tens), year (2 BCD digits)
 wire [47:0] rtc_pl = {rtc_date_bcd[23:16], 3'b000, rtc_date_bcd[12:8], rtc_date_bcd[7:0], rtc_time_bcd[23:0]};
-reg [47:0] rtc_q = 48'd0;
 reg        rtc_tog = 1'b0;
 reg  [1:0] rtc_dly;
 reg        rtc_valid_q;
 always @(posedge clk_74a) begin
 	rtc_valid_q <= rtc_valid;
 	rtc_dly <= {rtc_dly[0], 1'b0};
-	if (rtc_valid && !rtc_valid_q) begin           // the bridge holds rtc_valid high after the first RTC command
-		rtc_dly <= 2'b01;
-		rtc_q <= rtc_pl;
-	end
+	if (rtc_valid && !rtc_valid_q) rtc_dly <= 2'b01;   // the bridge holds rtc_valid high after the first RTC command
 	if (rtc_dly[1]) rtc_tog <= ~rtc_tog;
 end
 reg [1:0] tog_s;
 always @(posedge clk_sys) tog_s <= {tog_s[0], rtc_tog};
-wire [64:0] RTC = {tog_s[1], 16'h0000, rtc_q};
+wire [64:0] RTC = {tog_s[1], 16'h0000, rtc_pl};
 
 // ---------------------------------------------------------------------------------- clock enables
 // in_clk = clk_sys in Hz for the PLL mode, one clock after PAL / SMPC_DOTSEL, 0 in the first clock (it was a register

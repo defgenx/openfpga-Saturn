@@ -10,12 +10,15 @@ timestamp.
 
 ## RTC
 The Pocket sends its clock once, with the `0x0090` command during boot (date BCD in host parameter register 0x24, time in
-0x28). `saturn_pocket.sv` copies the payload at that command and flips the `EXT_RTC[64]` toggle. The Saturn is in reset
-while the slots load, so the firmware sees the toggle at Reset Exit and only reads `EXT_RTC` then (`rtc_load`). By that time
-the `0x0082` slot write requests have reused 0x24 for their sizes, so reading the bridge register live gives month 0 and
-day 0. The loaded time is the command's, a few seconds behind; `rtc_tick` then counts seconds.
+0x28), and `saturn_pocket.sv` flips the `EXT_RTC[64]` toggle at that command. The Saturn is in reset while the slots load,
+so the firmware sees the toggle at Reset Exit and only reads `EXT_RTC` (the bridge registers, live) then (`rtc_load`). By
+that time the `0x0082` slot write requests have reused 0x24 for their sizes: the time is the Pocket's, the date is a size.
+`rtc_load` keeps the date only if it is one (day 01-31, month 1-12, BCD year) and otherwise loads 1 January 2000, with
+the Pocket's time. The loaded time is the command's, a few seconds behind; `rtc_tick` then counts seconds.
 Games read the date: Waku Waku 7 picks its stage background by month (`month - 1` indexes a 12-entry name table), and
 month 0 makes it ask GFS for a file name that does not exist and retry forever (black screen after the loading screens).
+The Pocket's date needs 0x24 kept from the RTC command to Reset Exit, in logic: as a 21-bit copy, an M10K word, or a
+write gate on 0x24 in `core_bridge_cmd.v`, none gave a fit that meets timing (`fit-status.md` "RTC date copy").
 
 ## Verification
 `make -C sim smpc HLE=SMPC_SERV` (LLE HMCS400 vs SMPC_SERV, same stimulus and tolerances as the HLE run): SR and OREG0-31
@@ -55,7 +58,7 @@ interrupt still reads as pad data while SR says so (seen with Baku Baku, which t
 
 ## Area round (branch `area-hunt`)
 
-- The firmware is built as RV32I (`-march=rv32i`, 3,024 bytes, fits the 4 KB ROM): SERV without the compressed decoder and the aligner
+- The firmware is built as RV32I (`-march=rv32i`, 3,084 bytes, fits the 4 KB ROM): SERV without the compressed decoder and the aligner
   (`serv_compdec` 58 + `serv_aligner` 17 ALMs). `sim/smpc HLE=SMPC_SERV` data_diffs=0, timing_violations=0.
 - Data RAM (32 x 32), IREG (8 x 8) and OREG (32 x 8) are M10K blocks (3) instead of six MLABs (an MLAB instance takes whole LABs in the
   fit). The data RAM and IREG are read through a register like the ROM (valid in the `dack` cycle). The data RAM is written with

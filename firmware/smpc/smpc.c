@@ -40,11 +40,15 @@ static void rtc_tick(void) {
 	rtc[2] = (u8)((rtc[2] & 0xF0) | (m == 12 ? 1 : m + 1));
 	if (m == 12 && (rtc[1] = inc_bcd(rtc[1])) == 0) rtc[0] = inc_bcd(rtc[0]);
 }
+static u32 bcd_in(u32 v, u32 lo, u32 hi) { return (v & 15) < 10 && v >= lo && v <= hi; }
 static void rtc_load(void) {                     /* EXT_RTC toggled */
-	u32 a = MM(R_RTC), b = MM(R_RTC + 1);
+	u32 a = MM(R_RTC), b = MM(R_RTC + 1), m = (b & 15) + (b & 16 ? 10 : 0);
 	rtc[6] = (u8)a; rtc[5] = (u8)(a >> 8); rtc[4] = (u8)(a >> 16); rtc[3] = (u8)(a >> 24);
-	rtc[2] = (u8)((rtc[2] & 0xF0) | ((b & 15) + (b & 16 ? 10 : 0)));
 	rtc[1] = (u8)(b >> 8); rtc[0] = 0x20;
+	if (!bcd_in(rtc[3], 1, 0x31) || (b & 15) > 9 || m < 1 || m > 12 || !bcd_in(rtc[1], 0, 0x99)) {
+		rtc[3] = 1; m = 1; rtc[1] = 0;           /* not a date (docs/smpc-serv.md "RTC"): 1 January 2000 */
+	}
+	rtc[2] = (u8)((rtc[2] & 0xF0) | m);
 }
 
 /* pads: TH = bit1, TR = bit0 of the 2-bit values */

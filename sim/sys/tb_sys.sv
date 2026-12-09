@@ -1136,6 +1136,13 @@ end
 // The SMPC firmware's EXT_RTC reads (rtc_load): the date and time the games get from INTBACK
 always @(posedge clk_sys) if (`SAT.SMPC.dgo && !`SAT.SMPC.dwe && `SAT.SMPC.sel_mm && (`SAT.SMPC.mi == 8'h08 || `SAT.SMPC.mi == 8'h09))
 	$fdisplay(ftrace, "%0t SMPC RTC load EXT_RTC word %0d = %08h", $time, `SAT.SMPC.mi[0], `SAT.SMPC.mm_q);
+// and the first INTBACK status writes of OREG1-7 (year hi, year lo, day of week | month, day, hour, minute, second)
+integer n_rtc_oreg = 0;
+always @(posedge clk_sys) if (`SAT.SMPC.dgo && `SAT.SMPC.dwe && `SAT.SMPC.sel_mm && `SAT.SMPC.mi >= 8'h21 && `SAT.SMPC.mi <= 8'h27
+		&& n_rtc_oreg < 7) begin
+	n_rtc_oreg <= n_rtc_oreg + 1;
+	$fdisplay(ftrace, "%0t SMPC INTBACK OREG%0d = %02h", $time, `SAT.SMPC.mi - 8'h20, `SAT.SMPC.dd[7:0]);
+end
 `endif
 
 // SMPC output pins, and per 1 ms window: VS_N / DE (HBL_N & VBL_N) / IRL / ACS2_N toggles, as the debug overlay's
