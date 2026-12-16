@@ -34,7 +34,7 @@ func TestRamcartBuiltin(t *testing.T) {
 	for _, c := range []struct {
 		product string
 		cart    int
-	}{{"T-1515G", 3}, {"T-1516G", 3}, {"T-3108G", 2}, {"T-1227G", 3}, {"GS-9001", 0}} {
+	}{{"T-1515G", 2}, {"T-1516G", 2}, {"T-3108G", 2}, {"T-1227G", 3}, {"GS-9001", 0}} {
 		if got := cartOf(t, c.product, ""); got != c.cart {
 			t.Errorf("%s: cart %d, want %d", c.product, got, c.cart)
 		}
@@ -43,9 +43,9 @@ func TestRamcartBuiltin(t *testing.T) {
 
 func TestRamcartFile(t *testing.T) {
 	db := filepath.Join(t.TempDir(), "db.txt")
-	writeFile(t, db, []byte("T-1515G 1M # override\n"))
-	if got := cartOf(t, "T-1515G", db); got != 2 {
-		t.Errorf("--ramcart-db file: cart %d, want 2", got)
+	writeFile(t, db, []byte("T-1515G 4M # override\n"))
+	if got := cartOf(t, "T-1515G", db); got != 3 {
+		t.Errorf("--ramcart-db file: cart %d, want 3", got)
 	}
 	if got := cartOf(t, "T-1227G", db); got != 0 {
 		t.Errorf("--ramcart-db file without the disc: cart %d, want 0", got)

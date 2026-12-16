@@ -6,7 +6,8 @@
 # Format: <UUID> <cart-type> # <source title/notes>
 # UUID is the trimmed Saturn System ID product number at IP.BIN offset 0x20.
 # Supported cart types: 1M, 4M.
-# Selection policy: choose 4M when Satakore lists both 1M and 4M; choose 1M when Satakore marks the title 1M-only/corrupt with 4M.
+# Selection policy: choose 4M when Satakore lists both 1M and 4M; choose 1M when Satakore marks the title 1M-only/corrupt with 4M,
+# or when the line says 4M fails on the Pocket.
 
 T-1521G 4M # Astra Superstars; Satakore: 1MB optional / 4MB optional.
 T-9904G 4M # Cotton 2; Satakore: 1MB optional / 4MB optional.
@@ -55,8 +56,8 @@ T-3121G 4M # The King of Fighters '97 RAM cart bundle; Satakore: 1MB / 4MB.
 T-3125G 4M # The King of Fighters Best Collection; Satakore: ROM cartridge / 1MB / 4MB, 4MB only for KOF '97.
 T-1228G 4M # Vampire Savior; Satakore: 4MB.
 T-1229G 4M # Vampire Savior RAM cart bundle; Satakore: 4MB.
-T-1516G 4M # Waku Waku 7; Satakore: 1MB / 4MB.
-T-1515G 4M # Waku Waku 7 RAM cart bundle; Satakore: 1MB / 4MB.
+T-1516G 1M # Waku Waku 7; Satakore: 1MB / 4MB. 1M: with 4M it freezes at character select on the Pocket.
+T-1515G 1M # Waku Waku 7 RAM cart bundle; Satakore: 1MB / 4MB. 1M: with 4M it freezes at character select on the Pocket.
 T-1227G 4M # X-Men Vs. Street Fighter; Satakore: 4MB.
 T-1226G 4M # X-Men Vs. Street Fighter RAM cart bundle; Satakore: 4MB.
 6106730 1M # Samurai Spirits Amakusa Kourin Hibaihin; printed catalog serial: 610-6730. Satakore: 1MB only, corrupt graphics with 4MB.
