@@ -138,6 +138,7 @@ On the Pocket: *openFPGA -> Sega Saturn*.
 |----------|--------------------------------------------------------|
 | Region   | Auto (from the disc), Japan, USA or Europe             |
 | CD Speed | 1x or 2x                                               |
+| L/R buttons | Select + L1/R1 (default) or L1/R1 gives Saturn L / R; see Controls |
 | Reset    | Restarts the Saturn                                    |
 
 ## Controls
@@ -152,5 +153,8 @@ On the Pocket: *openFPGA -> Sega Saturn*.
 | Select + L1/R1  | L / R            |
 | Dock L2 / R2    | L / R            |
 | Start           | Start            |
+
+With the *L/R buttons* setting on *L1/R1*, the Pocket's L1/R1 are Saturn L/R and Select + L1/R1 give Z / C.
+The Pocket's own remap (Core Settings -> Controls) can then put Saturn L/R on any button.
 
 Players 1 and 2 are Pocket / Dock controllers 1 and 2.
