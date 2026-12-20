@@ -184,6 +184,8 @@ reg            ramh_wait = 1'b0;              // the master waits for word ramh_
 reg  [  2:  0] ramh_rword;
 reg            ramh_hf;                       // the last request is in the line being filled
 reg  [  2:  0] ramh_plru;
+reg  [  3:  0] ramh_hit_q;                    // ramh_hit at the last request edge: the PLRU follows a clk_ram later
+reg            ramh_pupd = 1'b0;              // (it is read only at request edges, four clk_ram apart or more)
 
 reg  [ 21:  1] raml_rcache_addr;
 reg  [ 21:  1] raml_write_addr;
@@ -332,6 +334,7 @@ wire           ramh_rreq  = ramh_rd & ~ramh_rd_old & ~ramh_ram_sel;   // read re
 wire [1:0]     ramh_victim = {ramh_plru[0], ramh_plru[0] ? ramh_plru[2] : ramh_plru[1]};
 wire [1:0]     ramh_hway  = ramh_hit[0] ? 2'd0 : ramh_hit[1] ? 2'd1 : ramh_hit[2] ? 2'd2 : 2'd3;
 wire [1:0]     ramh_way   = |ramh_hit ? ramh_hway : ramh_victim;
+wire [1:0]     ramh_qway  = ramh_hit_q[0] ? 2'd0 : ramh_hit_q[1] ? 2'd1 : ramh_hit_q[2] ? 2'd2 : ramh_hit_q[3] ? 2'd3 : ramh_victim;
 // A missed line's tag is written at the edge after the request edge (ramh_alloc, one-hot) from ramh_addr, which the
 // master holds under WAIT until its word is filled, after the fill starts; the fill address is ramh_addr for that reason. The request edge
 // follows a clk_sys edge, so both take the address two clk_ram after it was launched (core_constraints.sdc). A write
@@ -340,6 +343,9 @@ reg  [3:0]     ramh_alloc = 4'd0;
 wire [3:0]     ramh_wmatch = ramh_hit | ramh_alloc;
 integer        wi;
 
+// synopsys translate_off
+always @(posedge clk) if (ramh_pupd && ramh_rreq && !rst_pulse) $error("ddram_pocket: WRAM-H request edge one clk_ram after another (ramh_plru is late)");
+// synopsys translate_on
 // ================================================================ chip A: ramh raml cart bsram loader
 always @(posedge clk) begin
 	{raml_rcache_busy,cart_rcache_busy,bsram_rcache_busy} <= '0;
@@ -352,12 +358,17 @@ always @(posedge clk) begin
 		{ramh_filling,ramh_wait} <= '0;
 		ramh_curr <= 2'd0;
 		ramh_plru <= 3'd0;
+		ramh_pupd <= 1'b0;
 	end
 	else begin
+		ramh_pupd <= ramh_rreq;
+		if (ramh_pupd) begin
+			ramh_plru[0] <= !ramh_qway[1];
+			if (ramh_qway[1]) ramh_plru[2] <= !ramh_qway[0]; else ramh_plru[1] <= !ramh_qway[0];
+		end
 		if (ramh_rreq) begin
 			ramh_curr <= ramh_way;
-			ramh_plru[0] <= !ramh_way[1];
-			if (ramh_way[1]) ramh_plru[2] <= !ramh_way[0]; else ramh_plru[1] <= !ramh_way[0];
+			ramh_hit_q <= ramh_hit;
 			ramh_rword <= ramh_addr[4:2];
 			ramh_hf <= ramh_hit[ramh_fway];
 			if (ramh_miss) begin

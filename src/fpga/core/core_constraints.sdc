@@ -168,11 +168,11 @@ foreach n {0 1} {
 # ddram_pocket WRAM-H line tags: the hit test runs at a read-request edge (ramh_rd && !ramh_rd_old). ramh_rd is a clk_sys
 # signal, so those edges are the clk_ram edges that follow a clk_sys edge, and two of them are at least four clk_ram
 # apart (ramh_rd has to fall and rise again). A missed line's tag is written at the edge after the request edge
-# (ramh_alloc) and the tags reach ramh_alloc, ramh_plru, ramh_curr and ramh_read_busy only through the hit test, so a
+# (ramh_alloc) and the tags reach ramh_alloc, ramh_hit_q, ramh_curr and ramh_read_busy only through the hit test, so a
 # tag has two clk_ram periods before it can be used. ramh_dirty is not in the set: a write (ramh_wr, registered on
 # clk_ram in saturn_pocket) can invalidate a line at the edge after its allocation (ramh_dirty: below).
 set ramh_tag [get_registers "*|ddram|ramh_tag*"]
-set ramh_rd_dst [get_registers "*|ddram|ramh_alloc* *|ddram|ramh_plru* *|ddram|ramh_curr* *|ddram|ramh_read_busy*"]
+set ramh_rd_dst [get_registers "*|ddram|ramh_alloc* *|ddram|ramh_hit_q* *|ddram|ramh_plru* *|ddram|ramh_curr* *|ddram|ramh_read_busy*"]
 set_multicycle_path -setup -from $ramh_tag -to $ramh_rd_dst 2
 set_multicycle_path -hold  -from $ramh_tag -to $ramh_rd_dst 1
 # The tag write (ramh_alloc) and the fill address (a_addr while ramh_read_busy) take ramh_addr at the edge after a
