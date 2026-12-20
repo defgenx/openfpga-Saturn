@@ -326,6 +326,8 @@ reg        g1 = 1'b0;                      // FB1 displayed at columns 190-191 a
 // pixel is the index + 256. After an SRAM display read, up to 2 following words are read into pf_d; a display
 // address equal to pf_head is served from there. Other accesses may run while both words are ahead.
 reg        pf_on = 1'b0, pf_b = 1'b0;      // stream valid, for buffer pf_b
+reg        pf_on_n, pf_b_n;                // their next values (blocking, in the clk_ram block below)
+reg        pf_l1 = 1'b0, pf_l0 = 1'b0;    // pf_live for FB_DRAW0 = 1 / 0, registered: one level off the paths into FB0_Q
 reg [16:0] pf_head, pf_sa;                 // index served next; SRAM word read next
 reg  [1:0] pf_cnt = 2'd0;                  // words in pf_d
 reg        pf_rp = 1'b0;
@@ -343,7 +345,7 @@ always @(posedge clk_ram) begin
 	age1 <= i1r != i1q ? 5'd0 : age1 + {4'd0, age1 != 5'd31};
 	g1 <= i1r[16:9] == 8'd95 && (i1r != i1q || age1 < 5'd18);   // a parked address does not hold writes
 end
-wire       pf_live = pf_on && pf_b == FB_DRAW0 && !m3q;
+wire       pf_live = FB_DRAW0 ? pf_l1 : pf_l0;   // = pf_on && pf_b == FB_DRAW0 && !m3q
 wire       hit1 = FB_DRAW0 && d1 && !h_c && !eq1 && hq1 && pf_live && pf_cnt != 2'd0;
 wire       hit0 = !FB_DRAW0 && d0 && !h_c && !eq0 && in0q && hq0 && pf_live && pf_cnt != 2'd0;
 wire       phit = hit0 || hit1;
@@ -363,6 +365,7 @@ endfunction
 
 wire       pf_done = es == 3'd7 && sr_done;   // a read-ahead word arrives
 always @(posedge clk_ram) begin
+	pf_on_n = pf_on; pf_b_n = pf_b;
 	sr_req <= 1'b0;
 	ne <= rst ? |wptr : (wptr != rptr);
 	if (dph != 5'd31) dph <= dph + 5'd1;
@@ -379,8 +382,8 @@ always @(posedge clk_ram) begin
 	pf_cnt <= pf_cnt + {1'b0, pf_done && pf_live} - {1'b0, phit};
 	if (pf_done && pf_live) pf_d[pf_rp ^ pf_cnt[0]] <= sr_q;
 	if (pf_done) pf_sa <= pf_sa + 17'd256;
-	if (dr_q != FB_DRAW0 || FB_MODE3) pf_on <= 1'b0;
-	if (rst) begin rptr <= 9'd0; rd_ack <= rd_t; es <= 3'd0; f_res <= 1'b0; have0 <= 1'b0; have1 <= 1'b0; e_ret <= 1'b0; pf_on <= 1'b0; end
+	if (dr_q != FB_DRAW0 || FB_MODE3) pf_on_n = 1'b0;
+	if (rst) begin rptr <= 9'd0; rd_ack <= rd_t; es <= 3'd0; f_res <= 1'b0; have0 <= 1'b0; have1 <= 1'b0; e_ret <= 1'b0; pf_on_n = 1'b0; end
 	else if ((es == 3'd0 || es == 3'd5) && (dn0 || dn1)) begin
 		// display read; from a fill (es 5) it returns there, the fill's progress (fk) kept. A read restarts the
 		// read-ahead after it.
@@ -390,7 +393,7 @@ always @(posedge clk_ram) begin
 			if (!eq1) begin
 				sr_req <= 1'b1; sr_we <= 1'b0; sr_a <= sa1q; sr_be <= 2'b11; e_b <= 1'b1; e_c <= 1'b1; es <= 3'd3;
 				dph <= 5'd0;
-				pf_on <= !FB_MODE3; pf_b <= 1'b1; pf_head <= i1q + 17'd256; pf_sa <= sa1q + 17'd256;
+				pf_on_n = !FB_MODE3; pf_b_n = 1'b1; pf_head <= i1q + 17'd256; pf_sa <= sa1q + 17'd256;
 				pf_cnt <= 2'd0;
 			end
 		end else begin
@@ -400,7 +403,7 @@ always @(posedge clk_ram) begin
 			else begin
 				sr_req <= 1'b1; sr_we <= 1'b0; sr_a <= sa0q; sr_be <= 2'b11; e_b <= 1'b0; e_c <= 1'b1; es <= 3'd3;
 				dph <= 5'd0;
-				pf_on <= !FB_MODE3; pf_b <= 1'b0; pf_head <= i0q + 17'd256; pf_sa <= sa0q + 17'd256;
+				pf_on_n = !FB_MODE3; pf_b_n = 1'b0; pf_head <= i0q + 17'd256; pf_sa <= sa0q + 17'd256;
 				pf_cnt <= 2'd0;
 			end
 		end
@@ -416,7 +419,7 @@ always @(posedge clk_ram) begin
 				sr_req <= 1'b1; sr_we <= 1'b1;
 				sr_a <= wq[38:22]; sr_be <= wq[21:20]; sr_d <= wq[15:0];
 				rptr <= rptr + 1'd1;
-				if (disp_w(wq[38:22], FB_DRAW0)) pf_on <= 1'b0;
+				if (disp_w(wq[38:22], FB_DRAW0)) pf_on_n = 1'b0;
 				es <= 3'd4;                                // posted: the next write may follow right away
 			end
 		end else if (ne) begin
@@ -460,7 +463,7 @@ always @(posedge clk_ram) begin
 		else if (wq[16 + fk] || (sr_ready && aok)) begin
 			if (!wq[16 + fk]) begin
 				sr_req <= 1'b1; sr_we <= 1'b1; sr_a <= fill_a; sr_be <= 2'b11; sr_d <= wq[15:0];
-				if (disp_w(fill_a, FB_DRAW0)) pf_on <= 1'b0;
+				if (disp_w(fill_a, FB_DRAW0)) pf_on_n = 1'b0;
 			end
 			fk <= fk + 1'd1;
 			if (&fk) begin rptr <= rptr + 1'd1; es <= 3'd4; end
@@ -471,6 +474,8 @@ always @(posedge clk_ram) begin
 	3'd7: if (sr_done) es <= 3'd0;               // read-ahead word (taken above)
 	default: es <= 3'd0;
 	endcase
+	pf_on <= pf_on_n; pf_b <= pf_b_n;
+	pf_l1 <= pf_on_n && pf_b_n && !FB_MODE3; pf_l0 <= pf_on_n && !pf_b_n && !FB_MODE3;
 end
 
 endmodule
