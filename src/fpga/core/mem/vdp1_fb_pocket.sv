@@ -263,9 +263,14 @@ reg        tw_v = 1'b0;                    // ft written at the last edge, at tw
 wire [7:0] p_h = hsh(p_i);
 wire [19:0] fa_q = fa[fa_a];
 wire [1:0] s2_be = s2_mrg ? 2'b11 : p_be;
-wire [7:0] m_d = fa_a - rptr[7:0];
+// m_d = fa_a - rptr: |m_d[7:1] && m_d < occ, from compares of rptr against clk_sys registers (one level off rptr).
+// m_d < occ: always when occ >= 256, else fa_a - rptr < wptr - rptr mod 256, whose sign depends on rptr > fa_a / wptr.
+wire [7:0] r8 = rptr[7:0], w8 = wptr[7:0];
+wire [7:0] fa_m1 = fa_a - 1'd1;
+wire       r_ga = r8 > fa_a, r_gw = r8 > w8;
+wire       m_lt = occ[8] || (r_ga == r_gw ? fa_a < w8 : r_gw);
 wire       m_ok = s2_cm && !fa_q[19] && fa_q[18:2] == p_sa && !(|(fa_q[1:0] & ~s2_be))
-                  && |m_d[7:1] && {1'b0, m_d} < occ;
+                  && r8 != fa_a && r8 != fa_m1 && m_lt;
 wire       push_f = close && !(&ob_m);     // a block written in full needs no fill
 wire       wr_m = s2_v && m_ok, wr_p = (s2_v && !m_ok) || push_f;   // s2_v and push_f never together
 wire       wf_we = (wr_p && !full) || wr_m;
