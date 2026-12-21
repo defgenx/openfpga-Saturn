@@ -340,6 +340,7 @@ reg [15:0] pf_d [0:1];
 reg        hq0 = 1'b0, hq1 = 1'b0;         // i0q / i1q == pf_head (registered with them)
 reg        m3q = 1'b0;                     // FB_MODE3 a clk_ram late: TVMR off the paths into FB0_Q / fb1_sq
 reg        h_c = 1'b0, h_b = 1'b0;         // a hit last clk_ram: its word (pf_d[!pf_rp]) and flag are applied now
+reg        ag1 = 1'b1, ag0 = 1'b1;         // aok's first term for FB_DRAW0 = 1 / 0, from the next m3q, g1, sn
 always @(posedge clk_ram) begin
 	i0q <= i0r; i1q <= i1r; sa0q <= sa0r; sa1q <= sa1r; in0q <= in0r; t1q <= t1r;
 	hq0 <= i0r == pf_head; hq1 <= i1r == pf_head;
@@ -349,6 +350,8 @@ always @(posedge clk_ram) begin
 	sn <= {sn[2:0], FB_DISP_SOON}; m3q <= FB_MODE3;
 	age1 <= i1r != i1q ? 5'd0 : age1 + {4'd0, age1 != 5'd31};
 	g1 <= i1r[16:9] == 8'd95 && (i1r != i1q || age1 < 5'd18);   // a parked address does not hold writes
+	ag1 <= FB_MODE3 || !(i1r[16:9] == 8'd95 && (i1r != i1q || age1 < 5'd18));   // = m3q || !g1
+	ag0 <= !(|{sn[2:0], FB_DISP_SOON});                                            // = !(|sn)
 end
 wire       pf_live = FB_DRAW0 ? pf_l1 : pf_l0;   // = pf_on && pf_b == FB_DRAW0 && !m3q
 wire       hit1 = FB_DRAW0 && d1 && !h_c && !eq1 && hq1 && pf_live && pf_cnt != 2'd0;
@@ -359,7 +362,7 @@ wire       need1 = sr_ready && d1 && !h_c && !hit1;
 wire       dn1 = need1 && FB_DRAW0, dn0 = need0 && !FB_DRAW0;   // the displayed buffer, not read ahead
 wire       pf_cov = pf_live && pf_cnt[1];
 // FB_DISP_SOON and FB_MODE3 registered: VDP2's timing and TVMR reach FB0_Q / fb1_sq through aok
-wire       aok = !(FB_DRAW0 ? m3q ? 1'b0 : g1 : |sn)                   // columns 190-191 / line start
+wire       aok = (FB_DRAW0 ? ag1 : ag0)                               // columns 190-191 / line start
                  && (!(FB_DRAW0 ? t1q : in0q) || dph >= DFREE || pf_cov);
 wire       pf_go = pf_live && dph != 5'd31 && sr_ready && !pf_cnt[1];   // past the column end: 2 unused reads
 wire [16:0] fill_a = FB_MODE3 ? {wq[38:25], fk} : {wq[38:33], fk, wq[32:25]};
