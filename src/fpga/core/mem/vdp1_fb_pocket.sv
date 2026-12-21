@@ -236,10 +236,13 @@ assign clr1 = p_open && p_b;
 reg [39:0] wf [0:255];
 reg  [8:0] wptr = 9'd0;                    // clk_sys
 reg  [8:0] rptr = 9'd0;                    // clk_ram
-wire [8:0] occ = wptr - rptr;
-wire       full = occ >= 9'd255;
+reg  [8:0] rptr_n;                         // its next value (blocking, in the clk_ram block below)
+// rptr's tests for the clk_sys side, registered on clk_ram from rptr_n: wptr and fa_a hold between clk_sys edges, so at
+// a clk_sys edge each equals the test on the current rptr (clk_ram is 2 x clk_sys, rising edges together)
+reg        full_s = 1'b0, stl_s = 1'b0, mnz_s = 1'b0, mlt_s = 1'b0;
+wire       full = full_s;                  // wptr - rptr >= 255
 reg        stall = 1'b0;                   // a clk_sys late: at most one more push, STALL leaves 63 entries
-always @(posedge clk_sys) stall <= occ >= STALL;
+always @(posedge clk_sys) stall <= stl_s;
 // ne = (wptr != rptr) as a register: the pick starts from a register instead of a 9 bit compare. Wrong for the one
 // edge after a pop, when the engine is in es 4 and reads nothing.
 reg        ne = 1'b0;
@@ -263,9 +266,8 @@ reg        tw_v = 1'b0;                    // ft written at the last edge, at tw
 wire [7:0] p_h = hsh(p_i);
 wire [19:0] fa_q = fa[fa_a];
 wire [1:0] s2_be = s2_mrg ? 2'b11 : p_be;
-wire [7:0] m_d = fa_a - rptr[7:0];
 wire       m_ok = s2_cm && !fa_q[19] && fa_q[18:2] == p_sa && !(|(fa_q[1:0] & ~s2_be))
-                  && |m_d[7:1] && {1'b0, m_d} < occ;
+                  && mnz_s && mlt_s;      // m_d = fa_a - rptr: |m_d[7:1] && m_d < wptr - rptr
 wire       push_f = close && !(&ob_m);     // a block written in full needs no fill
 wire       wr_m = s2_v && m_ok, wr_p = (s2_v && !m_ok) || push_f;   // s2_v and push_f never together
 wire       wf_we = (wr_p && !full) || wr_m;
@@ -365,7 +367,7 @@ endfunction
 
 wire       pf_done = es == 3'd7 && sr_done;   // a read-ahead word arrives
 always @(posedge clk_ram) begin
-	pf_on_n = pf_on; pf_b_n = pf_b;
+	pf_on_n = pf_on; pf_b_n = pf_b; rptr_n = rptr;
 	sr_req <= 1'b0;
 	ne <= rst ? |wptr : (wptr != rptr);
 	if (dph != 5'd31) dph <= dph + 5'd1;
@@ -383,7 +385,7 @@ always @(posedge clk_ram) begin
 	if (pf_done && pf_live) pf_d[pf_rp ^ pf_cnt[0]] <= sr_q;
 	if (pf_done) pf_sa <= pf_sa + 17'd256;
 	if (dr_q != FB_DRAW0 || FB_MODE3) pf_on_n = 1'b0;
-	if (rst) begin rptr <= 9'd0; rd_ack <= rd_t; es <= 3'd0; f_res <= 1'b0; have0 <= 1'b0; have1 <= 1'b0; e_ret <= 1'b0; pf_on_n = 1'b0; end
+	if (rst) begin rptr_n = 9'd0; rd_ack <= rd_t; es <= 3'd0; f_res <= 1'b0; have0 <= 1'b0; have1 <= 1'b0; e_ret <= 1'b0; pf_on_n = 1'b0; end
 	else if ((es == 3'd0 || es == 3'd5) && (dn0 || dn1)) begin
 		// display read; from a fill (es 5) it returns there, the fill's progress (fk) kept. A read restarts the
 		// read-ahead after it.
@@ -418,7 +420,7 @@ always @(posedge clk_ram) begin
 			else begin
 				sr_req <= 1'b1; sr_we <= 1'b1;
 				sr_a <= wq[38:22]; sr_be <= wq[21:20]; sr_d <= wq[15:0];
-				rptr <= rptr + 1'd1;
+				rptr_n = rptr + 1'd1;
 				if (disp_w(wq[38:22], FB_DRAW0)) pf_on_n = 1'b0;
 				es <= 3'd4;                                // posted: the next write may follow right away
 			end
@@ -466,7 +468,7 @@ always @(posedge clk_ram) begin
 				if (disp_w(fill_a, FB_DRAW0)) pf_on_n = 1'b0;
 			end
 			fk <= fk + 1'd1;
-			if (&fk) begin rptr <= rptr + 1'd1; es <= 3'd4; end
+			if (&fk) begin rptr_n = rptr + 1'd1; es <= 3'd4; end
 			else if (!wq[16 + fk]) es <= 3'd6;
 		end
 	end
@@ -476,6 +478,9 @@ always @(posedge clk_ram) begin
 	endcase
 	pf_on <= pf_on_n; pf_b <= pf_b_n;
 	pf_l1 <= pf_on_n && pf_b_n && !FB_MODE3; pf_l0 <= pf_on_n && !pf_b_n && !FB_MODE3;
+	rptr <= rptr_n;
+	full_s <= 9'(wptr - rptr_n) >= 9'd255; stl_s <= 9'(wptr - rptr_n) >= STALL;   // 9 bit occupancy, as occ was
+	mnz_s <= |(8'(fa_a - rptr_n[7:0]) >> 1); mlt_s <= {1'b0, 8'(fa_a - rptr_n[7:0])} < 9'(wptr - rptr_n);
 end
 
 endmodule
