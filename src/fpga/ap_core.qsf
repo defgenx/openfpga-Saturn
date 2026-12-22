@@ -835,3 +835,7 @@ set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to dram_cas_n
 set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to dram_we_n
 set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to dram_dq[*]
 set_instance_assignment -name FAST_OUTPUT_ENABLE_REGISTER ON -to dram_dq[*]
+
+# diagnostic build: overlay with the MSH PC row; the SCSP effect DSP is cut to make room (test builds only)
+set_global_assignment -name VERILOG_MACRO "POCKET_DEBUG_OVERLAY=1"
+set_global_assignment -name VERILOG_MACRO "POCKET_CUT_SCSP_DSP=1"
