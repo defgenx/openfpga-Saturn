@@ -990,3 +990,14 @@ SMPC firmware changes (its ROM contents), and seed 29 gives the same fit.
 | **29 (v0.1.12-t2)** | **18,210** | **1,848 / 1,848** | **+0.058** (slow 85C, counter[0]) | **+0.082** (fast 0C, counter[0]) |
 
 Seed 29 meets setup, hold, recovery and removal (+0.263, clk_74a) at every corner. RAM blocks: 307 of 308, DSP 45 of 66.
+
+## Button map (2026-12-23)
+
+The L/R buttons option and the button map (`docs/smpc-serv.md` "Button map"), one processor per fit. 40 seeds (1 to 17, 19, 20,
+21, 29, 33, 61 to 77, 94): 22 need 1,849 to 1,858 LABs, 18 fit and one closes (next nearest 72 at -0.035, 74 at -0.050).
+
+| Seed | ALMs needed | LABs | Worst setup | Worst hold |
+|---|---|---|---|---|
+| **17** | **18,234** | **1,848 / 1,848** | **+0.010** (slow 85C, counter[1]) | **+0.036** (fast 0C, counter[1]) |
+
+RAM blocks: 308 of 308, DSP 45 of 66.
