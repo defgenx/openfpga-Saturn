@@ -34,6 +34,22 @@ sim/sys/replay.sh <run dir> quit
   keep new probes behind plusargs.
 * Replays are processes like any run: each one costs the same CPU (`THREADS`).
 
+## Disc read latency
+
+`tb_sys` answers each data slot read (`serve_dataslot`) after a host delay before the data, like the Pocket's SD card.
+The Pocket's round trip is unmeasured and not constant (docs/pocket-platform.md: a firmware event can stall the
+bridge for hundreds of ms), so the delay can be made random:
+
+| Plusarg | Delay added to every read |
+|---|---|
+| `+DSLAT_US=<us>` | fixed |
+| `+DSJIT_US=<us>` | uniform 0 to `<us>` |
+| `+DSSTALL_EVERY=<n>` `+DSSTALL_US=<us>` | on one read in `<n>` on average, a stall of `<us>/2` to `<us>` (each one logged as `DISC stall` in `trace.log`) |
+| `+DSSEED=<n>` | seed of the generator (xorshift32, default 1); the same seed gives the same delays |
+
+All of them are read again in a replay (`reargs`), so one checkpoint gives runs with different delays: give each
+replay its own `+DSSEED`. The summary prints the stall count.
+
 ## CD block command log
 
 `+CDBLOG=<file>` writes one line per command the SH-2 gives the CD block, at its CR4 write:

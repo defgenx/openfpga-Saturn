@@ -146,6 +146,20 @@ integer   bios_len = 0;
 integer   gap = 86;
 integer   ldgap = 86;
 integer   dslat_us = 0;                                          // +DSLAT_US: host delay before each data slot read's data, like the Pocket's SD card
+integer   dsjit_us = 0, dsstall_us = 0, dsstall_every = 0;       // +DSJIT_US, +DSSTALL_US, +DSSTALL_EVERY: random extra delay (docs/sim.md)
+reg [31:0] ds_rng = 32'h1;                                       // +DSSEED: xorshift32 state of those delays
+integer   n_ds_stall = 0;
+function automatic [31:0] ds_rand();
+	ds_rng = ds_rng ^ (ds_rng << 13); ds_rng = ds_rng ^ (ds_rng >> 17); ds_rng = ds_rng ^ (ds_rng << 5);
+	return ds_rng;
+endfunction
+task automatic ds_args();
+	reg [31:0] sd;
+	void'($value$plusargs("DSLAT_US=%d", dslat_us));
+	void'($value$plusargs("DSJIT_US=%d", dsjit_us)); void'($value$plusargs("DSSTALL_US=%d", dsstall_us));
+	void'($value$plusargs("DSSTALL_EVERY=%d", dsstall_every));
+	if ($value$plusargs("DSSEED=%d", sd)) ds_rng = (sd == 0) ? 32'h1 : sd;
+endtask
 string    bios_path;
 integer   ftrace;
 longint   cyc = 0;
@@ -212,7 +226,17 @@ task automatic serve_dataslot(input [31:0] id, input [31:0] off, input [31:0] ba
 		end
 		for (i = got; i < len; i++) sec[i] = 8'h00;
 		bridge_write(32'hF8001000, 32'h62750000);                 // ack: data follows
-		repeat (dslat_us * 74) @(posedge clk_74a);
+		begin
+			integer lat;
+			lat = dslat_us;
+			if (dsjit_us > 0) lat += ds_rand() % (dsjit_us + 1);
+			if (dsstall_every > 0 && dsstall_us > 0 && ds_rand() % dsstall_every == 0) begin
+				lat += dsstall_us / 2 + ds_rand() % (dsstall_us / 2 + 1);
+				n_ds_stall++;
+				$fdisplay(ftrace, "%0t DISC stall %0d us", $time, lat);
+			end
+			repeat (lat * 74) @(posedge clk_74a);
+		end
 		for (i = 0; i < len; i = i + 4) begin
 			bridge_write(baddr + i, {sec[i], sec[i+1], sec[i+2], sec[i+3]});
 			repeat (gap) @(posedge clk_74a);
@@ -307,7 +331,7 @@ initial begin : host
 	if (!$value$plusargs("BIOS=%s", bios_path)) bios_path = "";
 	if (!$value$plusargs("GAP=%d", gap)) gap = 86;
 	if (!$value$plusargs("LDGAP=%d", ldgap)) ldgap = 86;
-	if (!$value$plusargs("DSLAT_US=%d", dslat_us)) dslat_us = 0;
+	ds_args();
 	if (!$value$plusargs("TOC=%s", toc_path)) toc_path = "";
 	rtr_always = $test$plusargs("RTR_ALWAYS");
 	no_dsread = $test$plusargs("NO_DSREAD");
@@ -1564,6 +1588,7 @@ always @(ckpt_reload) begin : reargs
 	v1p = $test$plusargs("V1PROBE");
 	if ($value$plusargs("PCSAMPLE=%d", us)) begin pcs_ps = us * 1000000; pcs_next = $time; end
 	vv_on = $test$plusargs("V1VCHK");
+	ds_args();
 	$fdisplay(ftrace, "%0t CKPT replay starts", $time);
 	$display("%0t CKPT replay starts", $time);
 end
@@ -1576,6 +1601,7 @@ task automatic summary();
 	$display("audio: SCSP samples %0d (%0d non-zero), pocket_audio %0d (%0d), I2S %0d (%0d); SCSP key-on events %0d", n_scsp, n_scsp_nz, n_poc, n_poc_nz, n_i2s, n_i2s_nz, n_kyonex);
 	$fflush();
 	if (pb_en) $display("SCUPROBE-FINAL dmaRD=%0d(nz %0d) dmaWR=%0d(nz %0d) bbusWR_scsp=%0d(nz %0d) sndram50000WR=%0d(nz %0d)", pb_dma_rd, pb_dma_rd_nz, pb_dma_wr, pb_dma_wr_nz, pb_bw_snd, pb_bw_snd_nz, pb_ram, pb_ram_nz);
+	$display("disc: %0d stalls (+DSSTALL_EVERY), latency %0d us + up to %0d us", n_ds_stall, dslat_us, dsjit_us);
 	$display("disc: %0d dataslot reads, %0d short; Ready to Run commands %0d; SMPC RTC date %08h", n_ds_reads, n_ds_err, n_rtr, dut.rtc_date_bcd);
 	$display("disc: TOC %s, %0d track(s), lead-out FAD %0d", dut.saturn.disc_ok ? "loaded" : "not loaded", dut.saturn.ntracks, dut.saturn.toc_end);
 	$display("VDP2 VRAM write groups %0d, multi-lane %0d", wg_total, wg_multi);
