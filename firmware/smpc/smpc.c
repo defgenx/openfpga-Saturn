@@ -188,6 +188,47 @@ static inline __attribute__((always_inline)) void do_command(void) {
 	sf0();
 }
 
+/* Button map (docs/smpc-serv.md). A source is an APF key bit number 4-15, or 0 = the layout's default, 1 = none,
+ * 2 / 3 = Select + L1 / R1. Each call is one short step, because a command waits for the step in progress; kd = the keys
+ * the written BTN was made from. */
+enum { K_SEL = 1 << 14 };
+static u32 mkeys, mk;                /* the keys of this pass; this player's */
+static u16 mbtn[2], msup;            /* results; buttons hit by a bare L1 / R1 */
+static u8 mpos, mpl, msrc, mcmb;     /* step (button << 1 | 1 = its source is in msrc), player; a Select + L1/R1 source exists */
+static __attribute__((noinline)) u32 map_step(u32 kd) {
+	u32 b = mpos >> 1, s, m;
+	if (!(mpos++ & 1)) {
+		if (!b) {
+			if (!mpl) mkeys = MM(R_KEY);
+			mk = mpl ? mkeys >> 16 : mkeys;
+			mbtn[mpl] = msup = 0; mcmb = 0;
+		} else if (b == 9) {
+			mpos = 0;
+			if (mcmb && mk & K_SEL) mbtn[mpl] &= ~msup;      /* Select is the modifier: L1 / R1 alone do not count */
+			if ((mpl ^= 1)) return kd;
+			MM(R_BTN) = mbtn[0] | (u32)mbtn[1] << 9;
+			return mkeys;
+		}
+		s = MM(R_CFG + 4 + b);
+		if (!s) s = (MM(R_CFG + 3) & 1 ? "\5\4\3\7\6\2\x18\x19\17" : "\5\4\x9\7\6\x8\x12\x13\17")[b];
+		msrc = (u8)s;                                    /* bit 4: L2 / R2 count too (default of L / R) */
+		return kd;
+	}
+	s = msrc; m = 1u << b;
+	if (s & 16) {
+		s &= 15;
+		if (mk >> (b + 4) & 1) { mbtn[mpl] |= m; m = 0; }
+	}
+	if (s < 4) {
+		if (s == 1) return kd;
+		mcmb = 1;
+		if (!(mk & K_SEL)) return kd;
+		s += 6;
+	} else if ((s | 1) == 9) msup |= m & -(mk >> s & 1);
+	if (mk >> s & 1) mbtn[mpl] |= m;
+	return kd;
+}
+
 /* earliest pending deadline (RTC second, poll time) into the hardware compare */
 static void rearm(void) {
 	u32 t = now(), d = t_rtc, e;
@@ -200,7 +241,7 @@ static void rearm(void) {
 }
 
 void main(void) {
-	u32 ev, t;
+	u32 ev, t, kd = 0;
 	rtc[2] = 0x10;
 	t_rtc = now() + 4000000;
 	ste = (MM(R_IN) >> 7) & 1;
@@ -208,8 +249,8 @@ void main(void) {
 		ev = MM(R_EV);
 		if ((!ev || (st && ev == EV_CMD)) && !(st == 2 && (MM(R_IREG) & 0xC0))) {   /* st 2: a CONTINUE / BREAK level needs no event */
 			if (!clean) { rearm(); clean = 1; }
-			if (!st) while (!(ev = MM(R_EV))) ;
-			else do ev = MM(R_EV) & ~(u32)EV_CMD; while (!ev);
+			if (!st) while (!(ev = MM(R_EV))) { if (MM(R_KEY) != kd) kd = map_step(kd); }
+			else while (!(ev = MM(R_EV) & ~(u32)EV_CMD)) { if (MM(R_KEY) != kd) kd = map_step(kd); }
 		}
 		if (!st && (ev & EV_CMD)) { do_command(); continue; }       /* first: the command latency counts */
 		if (ev & EV_I0) {                                            /* IREG0 written: CONTINUE/BREAK only matter in state 2 */

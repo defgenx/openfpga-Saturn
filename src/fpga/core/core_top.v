@@ -554,23 +554,22 @@ wire [31:0] bk_rd_data;
 /* --------------------------------- Settings ----------------------------------- */
 /* ------------------------------------------------------------------------------ */
 
-// interact.json registers at 0x8000_00xx, all read back.
+// interact.json registers at 0x8000_00xx, read back unless write only.
 //   0x00 Reset (any write)   0x04 Region 0 auto 1 JP 2 US 3 EU
 //   0x08 Cartridge (MiSTer cart_sel) 0 auto 1 ROM 2M 2 RAM 1M 3 RAM 4M 5 backup 6 none
-//   0x0C L/R buttons 0 Select + L1/R1 give L/R, 1 L1/R1 give L/R and Select + L1/R1 give Z/C
+//   0x0C L/R buttons, 0x10-0x30 button map: write only, kept in saturn_pocket's settings RAM (docs/smpc-serv.md)
 reg [1:0] cfg_region   = 2'd0;
 reg [2:0] cfg_cart     = 3'd0;
-reg       cfg_lr       = 1'b0;
 reg [3:0] reset_stretch = 4'd0;
+wire      cfg_wr = bridge_wr && bridge_addr[31:8] == 24'h800000;
 
 always @(posedge clk_74a) begin
     if (reset_stretch != 0) reset_stretch <= reset_stretch - 1'b1;
-    if (bridge_wr && bridge_addr[31:8] == 24'h800000) begin
+    if (cfg_wr) begin
         case (bridge_addr[7:0])
         8'h00: reset_stretch <= 4'hF;
         8'h04: cfg_region  <= bridge_wr_data[1:0];
         8'h08: cfg_cart    <= bridge_wr_data[2:0];
-        8'h0C: cfg_lr      <= bridge_wr_data[0];
         endcase
     end
 end
@@ -580,7 +579,6 @@ always @(*) begin
     case (bridge_addr[7:0])
     8'h04:   cfg_bridge_rd_data = {30'd0, cfg_region};
     8'h08:   cfg_bridge_rd_data = {29'd0, cfg_cart};
-    8'h0C:   cfg_bridge_rd_data = {31'd0, cfg_lr};
     default: cfg_bridge_rd_data = 32'h0;
     endcase
 end
@@ -631,44 +629,15 @@ end
 /* -------------------------------- Controllers --------------------------------- */
 /* ------------------------------------------------------------------------------ */
 
-// Pocket pad -> Saturn pad, in MiSTer's joystick_0 bit order:
-//   [0] right [1] left [2] down [3] up [4] A [5] B [6] C [7] Start
-//   [8] R [9] X [10] Y [11] Z [12] L [13] connected (key type 1-3: Pocket or Dock pad; 0 = none)
-// Pocket B/A -> Saturn A/B, R1 -> C, Y/X -> X/Y, L1 -> Z. Holding Select turns L1/R1 into Saturn
-// L/R; Dock L2/R2 are always Saturn L/R. With lr set the roles swap: L1/R1 are Saturn L/R and
-// holding Select gives Z/C.
-function [13:0] pad2saturn(input [31:0] k, input lr);
-    reg sel, lrs;
-    begin
-        sel = k[14];
-        lrs = sel ^ lr;                 // 1: L1/R1 act as Saturn L/R
-        pad2saturn = {
-            (k[31:28] >= 4'h1) & (k[31:28] <= 4'h3),   // [13] connected
-            k[8] & lrs | k[10],         // [12] L
-            k[8] & ~lrs,               // [11] Z
-            k[6],                       // [10] Y
-            k[7],                       // [9]  X
-            k[9] & lrs | k[11],         // [8]  R
-            k[15],                      // [7]  Start
-            k[9] & ~lrs,                // [6]  C
-            k[4],                       // [5]  B
-            k[5],                       // [4]  A
-            k[0],                       // [3]  up
-            k[1],                       // [2]  down
-            k[2],                       // [1]  left
-            k[3]                        // [0]  right
-        };
-    end
-endfunction
-
-// Latched on clk_74a, one word per player; the consumer synchronises it into its own clock.
-reg [13:0] pad1 = 14'h0;
-reg [13:0] pad2 = 14'h0;
+// The key words go to saturn_pocket, which synchronises them and maps the buttons.
+// Connected: key type 1-3 (Pocket or Dock pad; 0 = none).
+reg pad1_on = 1'b0;
+reg pad2_on = 1'b0;
 always @(posedge clk_74a) begin
-    pad1 <= pad2saturn(cont1_key, cfg_lr);
-    pad2 <= pad2saturn(cont2_key, cfg_lr);
+    pad1_on <= (cont1_key[31:28] >= 4'h1) & (cont1_key[31:28] <= 4'h3);
+    pad2_on <= (cont2_key[31:28] >= 4'h1) & (cont2_key[31:28] <= 4'h3);
 end
-wire [27:0] pad = {pad2, pad1};
+wire [33:0] pad = {pad2_on, pad1_on, cont2_key[15:0], cont1_key[15:0]};
 
 
 /* ------------------------------------------------------------------------------ */
@@ -693,6 +662,7 @@ saturn_pocket saturn (
     .cfg_region     ( cfg_region ),
     .cfg_cart       ( cfg_cart ),
     .pad            ( pad ),
+    .cfg_wr         ( cfg_wr ),
     .rtc_date_bcd   ( rtc_date_bcd ),
     .rtc_time_bcd   ( rtc_time_bcd ),
     .rtc_valid      ( rtc_valid ),

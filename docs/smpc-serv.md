@@ -20,6 +20,35 @@ month 0 makes it ask GFS for a file name that does not exist and retry forever (
 The Pocket's date needs 0x24 kept from the RTC command to Reset Exit, in logic: as a 21-bit copy, an M10K word, or a
 write gate on 0x24 in `core_bridge_cmd.v`, none gave a fit that meets timing (`fit-status.md` "RTC date copy").
 
+## Button map
+Every Saturn button has a source, set from the Pocket's menu (`interact.json`, "Saturn A" to "Saturn Start"). The firmware
+does the mapping, so it costs ROM space instead of logic: 10 ALUTs and one M10K more than the fixed layout with the L/R
+option (same tree, `quartus_map`).
+
+Path: `core_top` passes the raw key words, `saturn_pocket` synchronises them into clk_sys and gives them to the firmware
+(`R_KEY`); the firmware writes the mapped buttons (`R_BTN`), which feed `pad_pocket`, so INTBACK polls and the SH-2 direct mode
+see the same pad. The d-pad and the "connected" bits do not pass through the firmware.
+
+Settings RAM (`map_m` in `saturn_pocket.sv`, 16 x 4, written by the bridge at 0x8000_0000 + 4 x word, write only): word 3 = L/R
+buttons, words 4-12 = the source of A B C X Y Z L R Start.
+
+| Source | Meaning |
+|---|---|
+| 0 | the layout's default (word 3): B A R1 Y X L1 Select+L1 Select+R1 Start, or with L/R buttons = 1 Select+R1 for C, Select+L1 for Z, L1 R1 for L R. L and R also follow the Dock's L2 and R2 |
+| 1 | none |
+| 2, 3 | Select + L1, Select + R1 |
+| 4-15 | the APF key bit of that number: A B X Y L1 R1 L2 R2 L3 R3 Select Start |
+
+While a Select + L1 / R1 source is in use, L1 and R1 alone do not count when Select is held. One key can feed several buttons.
+Both players share the map. A changed setting applies at the next key change.
+
+Timing: the idle loop compares `R_KEY` with the keys of the last pass and maps one half button per turn, so a command waits for
+one step at most (about 45 us with a key changing at that moment). Key change to `R_BTN`: 2.4 ms at most in `make -C sim/smpc map`.
+
+Checks: `make -C sim/smpc map` (default map against the former logic for every key combination and both layouts, then random maps
+against a model); `make -C sim smpc HLE=SMPC_SERV` as before, and with `EXTRA_V=-DKEY_STRESS` (keys changing every 0.44 ms: one
+SF 13 ticks over the 60-tick tolerance, no data difference); `sim/sys` `+MAPTEST` (menu write to pad word).
+
 ## Verification
 `make -C sim smpc HLE=SMPC_SERV` (LLE HMCS400 vs SMPC_SERV, same stimulus and tolerances as the HLE run): SR and OREG0-31
 identical in every dump; timing violations 0 at the harness tolerances (60 ticks commands, 800 ticks pad polls).

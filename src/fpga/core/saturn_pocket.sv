@@ -22,7 +22,8 @@ module saturn_pocket #(
 	input  wire  [1:0] cfg_region,                 // 0 auto, 1 Japan, 2 USA, 3 Europe
 	input  wire  [2:0] cfg_cart,                   // MiSTer cart_sel: 0 auto, 1 ROM 2M, 2 RAM 1M, 3 RAM 4M, 5 backup, 6 none
 
-	input  wire [27:0] pad,                        // {pad2, pad1}, MiSTer joystick_0 bit order, clk_74a
+	input  wire [33:0] pad,                        // {connected 2, 1, key bits 2, 1} (APF order), clk_74a
+	input  wire        cfg_wr,                     // settings write, clk_74a: word 3 = L/R buttons, 4-12 = the button map
 	input  wire [31:0] rtc_date_bcd,
 	input  wire [31:0] rtc_time_bcd,
 	input  wire        rtc_valid,
@@ -223,7 +224,7 @@ end
 // ---------------------------------------------------------------------------------- settings into clk_sys
 reg [1:0] region_s1, region_s2;
 reg [2:0] cart_s1, cart_s2;
-reg [27:0] pad_s1, pad_s2;
+reg [33:0] pad_s1, pad_s2;
 reg [2:0] rst_s;
 always @(posedge clk_sys) begin
 	region_s1 <= cfg_region;  region_s2 <= region_s1;
@@ -406,6 +407,8 @@ wire [15: 0] SCSP_RAM_D, SCSP_RAM_Q;
 wire [ 1: 0] SCSP_RAM_WE;
 wire         SCSP_RAM_RD, SCSP_RAM_CS, SCSP_RAM_RDY;
 
+wire [ 3: 0] map_a;
+wire [17: 0] btn;
 wire [ 6: 0] SMPC_PDR1I, SMPC_PDR1O, SMPC_DDR1, SMPC_PDR2I, SMPC_PDR2O, SMPC_DDR2;
 
 wire         CD_CDATA, CD_HDATA, CD_COMCLK, CD_COMREQ_N, CD_COMSYNC_N, CD_CK, CD_AUDIO;
@@ -532,6 +535,7 @@ Saturn #(.RAMH_SLOW(1)) saturn (
 	.SMPC_PDR2I(SMPC_PDR2I),
 	.SMPC_PDR2O(SMPC_PDR2O),
 	.SMPC_DDR2(SMPC_DDR2),
+	.SMPC_KEYS({pad_s2[31:20], 4'd0, pad_s2[15:4], 4'd0}), .SMPC_MAP_A(map_a), .SMPC_MAP_Q(map_q), .SMPC_BTN(btn),
 
 `ifdef POCKET_CUT_CDB_LLE
 	.CD_CE(CD_CE),
@@ -627,17 +631,24 @@ Saturn #(.RAMH_SLOW(1)) saturn (
 );
 
 // ---------------------------------------------------------------------------------- pads
-// MiSTer joystick bits: [0] right [1] left [2] down [3] up [4] A [5] B [6] C [7] Start [8] R [9] X [10] Y [11] Z [12] L
-// [13] the controller is connected (port 2 is an empty port without it)
-function automatic [15:0] joy_word(input [13:0] j);
-	joy_word = {~j[0]|j[1], ~j[1]|j[0], ~j[2]|j[3], ~j[3]|j[2], ~j[7], ~j[4], ~j[6], ~j[5],
-	            ~j[8], ~j[9], ~j[10], ~j[11], ~j[12], 3'b111};
+// Buttons: the SMPC firmware maps the keys through the settings RAM (docs/smpc-serv.md "Button map"). The d-pad (APF key
+// bits [0] up [1] down [2] left [3] right) goes straight to the pad word.
+(* ramstyle = "M10K, no_rw_check" *) reg [3:0] map_m [16];
+reg [3:0] map_q;
+initial for (int i = 0; i < 16; i++) map_m[i] = 4'd0;
+always @(posedge clk_74a) if (cfg_wr) map_m[bridge_addr[5:2]] <= bridge_wr_data[3:0];
+always @(posedge clk_sys) map_q <= map_m[map_a];
+
+// d: key bits [3:0], b: SMPC_BTN order
+function automatic [15:0] joy_word(input [3:0] d, input [8:0] b);
+	joy_word = {~d[3]|d[2], ~d[2]|d[3], ~d[1]|d[0], ~d[0]|d[1], ~b[8], ~b[0], ~b[2], ~b[1],
+	            ~b[7], ~b[3], ~b[4], ~b[5], ~b[6], 3'b111};
 endfunction
 
 `ifndef POCKET_CUT_SMPC
 pad_pocket pads (
 	.PDR1O(SMPC_PDR1O), .DDR1(SMPC_DDR1), .PDR2O(SMPC_PDR2O), .DDR2(SMPC_DDR2),
-	.JOY1(joy_word(pad_s2[13:0])), .JOY2(joy_word(pad_s2[27:14])), .JOY2_ON(pad_s2[27]),
+	.JOY1(joy_word(pad_s2[3:0], btn[8:0])), .JOY2(joy_word(pad_s2[19:16], btn[17:9])), .JOY2_ON(pad_s2[33]),
 	.PDR1I(SMPC_PDR1I), .PDR2I(SMPC_PDR2I)
 );
 `endif

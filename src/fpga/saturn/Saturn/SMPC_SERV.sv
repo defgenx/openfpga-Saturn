@@ -1,7 +1,7 @@
 // SMPC with the command, INTBACK, pad and RTC behaviour as firmware on a SERV core (firmware/smpc).
 // Same ports as SMPC_HLE. Hardware: SH-2 register interface, output pins, 4 MHz tick counter, event flags,
 // IREG/OREG storage. See docs/smpc-serv.md.
-module SMPC_SERV #(parameter FW_FILE = "smpc_fw.hex", parameter ROM_AW = 10, parameter RAM_AW = 5) (
+module SMPC_SERV #(parameter FW_FILE = "smpc_fw.hex", parameter ROM_AW = 10, parameter RAM_AW = 6) (
 	input              CLK,
 	input              RST_N,
 	input              CE,
@@ -41,7 +41,12 @@ module SMPC_SERV #(parameter FW_FILE = "smpc_fw.hex", parameter ROM_AW = 10, par
 	output     [ 6: 0] DDR1,
 	input      [ 6: 0] PDR2I,
 	output     [ 6: 0] PDR2O,
-	output     [ 6: 0] DDR2
+	output     [ 6: 0] DDR2,
+
+	input      [31: 0] KEYS,      // APF key bits [15:4] of player 1, [31:20] of player 2 (the others 0)
+	output     [ 3: 0] MAP_A,     // settings RAM: word address, data one clock later
+	input      [ 3: 0] MAP_Q,
+	output reg [17: 0] BTN        // {player 2, player 1}: [8] Start [7] R [6] L [5] Z [4] Y [3] X [2] C [1] B [0] A
 `ifdef POCKET_DEBUG_OVERLAY
 	,output     [28: 0] DBG_SMPC   // {i_rst, ia[11:2], SF, COMREG, PINS}
 `endif
@@ -129,14 +134,18 @@ module SMPC_SERV #(parameter FW_FILE = "smpc_fw.hex", parameter ROM_AW = 10, par
 			6'h03: mm_q = {21'd0, RESD, IOSEL, TIME_SET, 1'b0, IRQV_N, SRES_N, AC};
 			6'h04: mm_q = {17'd0, PDR2I, 1'b0, PDR1I};
 			6'h05: mm_q = {23'd0, PINS};
+			6'h06: mm_q = KEYS;
 			6'h0C: mm_q = {16'd0, TS};
 			6'h08: mm_q = EXT_RTC[31:0];
 			6'h09: mm_q = EXT_RTC[63:32];
 			6'h10, 6'h11, 6'h12, 6'h13, 6'h14, 6'h15, 6'h16: mm_q = {24'd0, ireg_q};
+			6'h20, 6'h21, 6'h22, 6'h23, 6'h24, 6'h25, 6'h26, 6'h27,
+			6'h28, 6'h29, 6'h2A, 6'h2B, 6'h2C, 6'h2D, 6'h2E, 6'h2F: mm_q = {28'd0, MAP_Q};
 			default: mm_q = 32'd0;
 		endcase
 	end
 
+	assign MAP_A = mi[3:0];
 	assign drd = sel_ram ? ram_q : sel_mm ? mm_q : rom_d;
 
 	// ---------------------------------------------------------------- state
@@ -147,7 +156,7 @@ module SMPC_SERV #(parameter FW_FILE = "smpc_fw.hex", parameter ROM_AW = 10, par
 			DL <= 24'd0; dl_arm <= 1'b0; RESD <= 1'b1; i0_en <= 1'b0; TS <= 16'd0; PINS <= 9'h100; TICKS <= 24'd0;
 			RW_N_OLD <= 1'b1; CS_N_OLD <= 1'b1; IRQV_N_OLD <= 1'b1; RTC64_OLD <= 1'b0;
 			ev_cmd <= 1'b0; ev_vbin <= 1'b0; ev_vbout <= 1'b0; ev_rtc <= 1'b0; ev_i0 <= 1'b0; ev_tmr <= 1'b0;
-			dack <= 1'b0;
+			dack <= 1'b0; BTN <= 18'd0;
 		end else begin
 			dack <= dgo;
 			if (CE) TICKS <= TICKS + 24'd1;
@@ -223,6 +232,7 @@ module SMPC_SERV #(parameter FW_FILE = "smpc_fw.hex", parameter ROM_AW = 10, par
 						$display("TRACE arm ticks=%0d dl=%0d", TICKS, dd[23:0]);
 `endif
 						DL <= dd[23:0]; dl_arm <= dd[24]; ev_tmr <= 1'b0; end
+					6'h09: BTN <= dd[17:0];
 					default: ;
 				endcase
 			end

@@ -97,7 +97,17 @@ module tb_smpc;
 		.SRES_N(1'b1), .IRQV_N(IRQV_N), .EXL_N(EXL_H),
 		.MSHRES_N(MSHRES_H), .MSHNMI_N(MSHNMI_H), .SSHRES_N(SSHRES_H), .SSHNMI_N(SSHNMI_H), .SYSRES_N(SYSRES_H),
 		.SNDRES_N(SNDRES_H), .CDRES_N(CDRES_H), .MIRQ_N(MIRQ_H), .DOTSEL(DOT_H),
-		.PDR1I(P1I_H), .PDR1O(P1O_H), .DDR1(P1D_H), .PDR2I(P2I_H), .PDR2O(P2O_H), .DDR2(P2D_H));
+		.PDR1I(P1I_H), .PDR1O(P1O_H), .DDR1(P1D_H), .PDR2I(P2I_H), .PDR2O(P2O_H), .DDR2(P2D_H)
+`ifdef KEY_STRESS
+		// SMPC_SERV: the keys change all the time, so that the firmware maps buttons whenever it is idle
+		, .KEYS(ks), .MAP_A(), .MAP_Q(4'd0), .BTN()
+`endif
+	);
+
+`ifdef KEY_STRESS
+	reg [31:0] ks = 32'h0010_0010;
+	always @(posedge CLK) if (CE && ce % 1777 == 0) ks <= {ks[30:0], ks[31] ^ ks[21] ^ ks[1] ^ ks[0]} & 32'hFFFFFFFF;
+`endif
 
 	// event log
 	reg [9:0] prev_l, prev_h;
