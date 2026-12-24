@@ -78,6 +78,9 @@ for core_dir in sorted((ROOT / "Cores").iterdir()):
 
     i = load(core_dir / "interact.json")
     if i:
+        # not in Analogue's docs: 9,069 bytes load, 9,344 do not (docs/pocket-platform.md 5.3)
+        size = (core_dir / "interact.json").stat().st_size
+        check(size <= 9000, f"{n}/interact.json", f"{size} bytes, max 9000: keep it one entry per line")
         v = i["interact"]["variables"]
         check(len(v) <= 16, f"{n}/interact.json", "max 16 variables")
         for x in v:

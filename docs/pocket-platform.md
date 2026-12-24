@@ -390,6 +390,9 @@ Source: https://www.analogue.co/developer/docs/core-definition-files/interact-js
   APF reads every element every frame and writes back (read-modify-write unless `writeonly`).
 - `persist`: saved to `/Settings/<Author.Core>/Interact/interact_persist.json`, replayed to the core just before `0x0011`
   (Reset Exit).
+- File size: 9,069 bytes load, 9,344 do not ("Load error in 'interact' / General error", then "Error in core setup"). Not in
+  Analogue's docs; measured by the BrickBoy core's author
+  (https://github.com/kathoc/brickboy-dmg-fpgacore/issues/1). `tools/check_json.py` enforces 9,000: keep one entry per line.
 - Per-asset menus are possible: `/Presets/<Author.Core>/Interact/<slot0 path>.json`.
 - Local patterns: C64 uses `0x8000_0000 + 4n` registers, 16 entries including "Reset All Settings"
   (`openfpga-C64/docs/architecture.md` "Settings").
