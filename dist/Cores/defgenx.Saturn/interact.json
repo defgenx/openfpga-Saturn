@@ -73,26 +73,6 @@
         ]
       },
       {
-        "name": "L/R buttons",
-        "id": 4,
-        "type": "list",
-        "enabled": true,
-        "persist": true,
-        "address": "0x8000000C",
-        "defaultval": 0,
-        "options": [
-          {
-            "value": 0,
-            "name": "Select + L1/R1"
-          },
-          {
-            "value": 1,
-            "name": "L1/R1"
-          }
-        ],
-        "writeonly": true
-      },
-      {
         "name": "Saturn A",
         "id": 10,
         "type": "list",

@@ -30,7 +30,7 @@ Path: `core_top` passes the raw key words, `saturn_pocket` synchronises them int
 see the same pad. The d-pad and the "connected" bits do not pass through the firmware.
 
 Settings RAM (`map_m` in `saturn_pocket.sv`, 16 x 4, written by the bridge at 0x8000_0000 + 4 x word, write only): word 3 = L/R
-buttons, words 4-12 = the source of A B C X Y Z L R Start.
+buttons (no menu entry writes it, so it stays 0), words 4-12 = the source of A B C X Y Z L R Start.
 
 | Source | Meaning |
 |---|---|
