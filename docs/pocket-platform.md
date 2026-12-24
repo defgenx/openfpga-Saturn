@@ -388,11 +388,13 @@ Source: https://www.analogue.co/developer/docs/core-definition-files/interact-js
 
 - Types: `check`, `radio`, `slider_u32`, `list` (16 options), `action`, `number_u32`; 32-bit bridge `address` each;
   APF reads every element every frame and writes back (read-modify-write unless `writeonly`).
-- `persist`: saved to `/Settings/<Author.Core>/Interact/interact_persist.json`, replayed to the core just before `0x0011`
+- `persist`: saved to `/Settings/<Author.Core>/Interact/_core/interact_persist.json` (Analogue's docs leave out `_core`;
+  entries `id`, `type`, `val`; our package ships one with the defaults, so installing it resets the settings), replayed to the core just before `0x0011`
   (Reset Exit).
-- File size: 9,069 bytes load, 9,344 do not ("Load error in 'interact' / General error", then "Error in core setup"). Not in
-  Analogue's docs; measured by the BrickBoy core's author
-  (https://github.com/kathoc/brickboy-dmg-fpgacore/issues/1). `tools/check_json.py` enforces 9,000: keep one entry per line.
+- Undocumented limits: a file that breaks one gives "Load error in 'interact' / General error", then "Error in core setup".
+  Size: 9,069 bytes load, 9,344 do not (https://github.com/kathoc/brickboy-dmg-fpgacore/issues/1). Content: our menu of 5,958
+  bytes with 154 options in total (997 JSON items) did not load either; public cores go up to 72 options and 643 items.
+  `tools/check_json.py` keeps the file inside both. Keep one entry per line.
 - Per-asset menus are possible: `/Presets/<Author.Core>/Interact/<slot0 path>.json`.
 - Local patterns: C64 uses `0x8000_0000 + 4n` registers, 16 entries including "Reset All Settings"
   (`openfpga-C64/docs/architecture.md` "Settings").

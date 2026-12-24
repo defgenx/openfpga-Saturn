@@ -21,7 +21,8 @@ The Pocket's date needs 0x24 kept from the RTC command to Reset Exit, in logic: 
 write gate on 0x24 in `core_bridge_cmd.v`, none gave a fit that meets timing (`fit-status.md` "RTC date copy").
 
 ## Button map
-Every Saturn button has a source, set from the Pocket's menu (`interact.json`, "Saturn A" to "Saturn Start"). The firmware
+Every Saturn button has a source, set from the Pocket's menu (`interact.json`, "Saturn A" to "Saturn R"; Start and some
+sources have no menu entry, see the menu limits in [pocket-platform.md](pocket-platform.md) 5.3). The firmware
 does the mapping, so it costs ROM space instead of logic: 10 ALUTs and one M10K more than the fixed layout with the L/R
 option (same tree, `quartus_map`).
 

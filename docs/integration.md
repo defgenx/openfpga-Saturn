@@ -32,7 +32,7 @@ Files (all under `src/fpga/core/` unless noted):
 | `hps_io` BIOS/cart download, `ioctl_wait` | `bridge_loader` -> `load_pocket` FIFO; `mem_pocket.loading` holds the Saturn in reset |
 | `HPS2PAD` | `pad_pocket`: Digital pad only; same `joy1`/`joy2` word as the MiSTer top builds from `joystick_0/1`; port 2 is `PAD_OFF` (empty) while there is no controller 2 |
 | `RTC` from `hps_io` | APF `rtc_date_bcd`/`rtc_time_bcd`, MSM6242B layout, toggle bit synchronised |
-| OSD `status[]` | `interact.json`: Reset, Region (Auto/Japan/USA/Europe), Cartridge (Auto/ROM 2M/None/RAM 1M/RAM 4M/Backup), Saturn A to Saturn Start (button map, [smpc-serv.md](smpc-serv.md)) |
+| OSD `status[]` | `interact.json`: Reset, Region (Auto/Japan/USA/Europe), Cartridge (Auto/ROM 2M/None/RAM 1M/RAM 4M/Backup), Saturn A to Saturn R (button map, [smpc-serv.md](smpc-serv.md)) |
 | `video_mixer`, `cofi`, `video_freak`, light guns | `pocket_video` (the APF scaler does the rest) |
 | `AUDIO_L/R` | `pocket_audio` -> `sound_i2s` |
 

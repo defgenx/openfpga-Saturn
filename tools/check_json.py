@@ -30,6 +30,15 @@ def load(path):
         return None
 
 
+def items(x):
+    """Objects, arrays, keys and values in a parsed JSON tree."""
+    if isinstance(x, dict):
+        return 1 + sum(1 + items(y) for y in x.values())
+    if isinstance(x, list):
+        return 1 + sum(items(y) for y in x)
+    return 1
+
+
 for core_dir in sorted((ROOT / "Cores").iterdir()):
     if not core_dir.is_dir():
         continue
@@ -82,6 +91,10 @@ for core_dir in sorted((ROOT / "Cores").iterdir()):
         size = (core_dir / "interact.json").stat().st_size
         check(size <= 9000, f"{n}/interact.json", f"{size} bytes, max 9000: keep it one entry per line")
         v = i["interact"]["variables"]
+        # the largest menus of public cores have 72 options and 643 JSON items; 154 and 997 did not load
+        total = sum(len(x.get("options", [])) for x in v)
+        check(total <= 72, f"{n}/interact.json", f"{total} options in total, max 72")
+        check(items(i) <= 640, f"{n}/interact.json", f"{items(i)} JSON items, max 640")
         check(len(v) <= 16, f"{n}/interact.json", "max 16 variables")
         for x in v:
             maxlen(x["name"], 23, f"{n}/interact.json name")
@@ -90,6 +103,12 @@ for core_dir in sorted((ROOT / "Cores").iterdir()):
             check(len(opts) <= 16, f"{n}/interact.json {x['name']}", "max 16 options")
             for o in opts:
                 maxlen(o["name"], 23, f"{n}/interact.json option")
+
+        # the packaged settings file must match the menu, at its defaults
+        s = load(ROOT / "Settings" / n / "Interact" / "_core" / "interact_persist.json")
+        want = [{"id": x["id"], "type": x["type"], "val": x["defaultval"]} for x in v if x.get("persist")]
+        check(s and s["interact_persist"] == {"magic": "APF_VER_1", "variables": want},
+              f"{n}/interact_persist.json", "does not match the defaults of interact.json")
 
     p = load(core_dir / "input.json")
     if p:

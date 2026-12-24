@@ -27,7 +27,7 @@ package() {
 	# the Pocket refuses the whole core if any definition file breaks an APF limit
 	python3 tools/check_json.py
 	rm -rf release release-tools && mkdir -p release release-tools
-	cp -R dist/Cores dist/Platforms dist/Assets release/
+	cp -R dist/Cores dist/Platforms dist/Assets dist/Settings release/
 	cp INSTALL.md release/Saturn-INSTALL.md
 	find release -name .keep -delete
 	rm -f "$CORE.zip"
