@@ -998,6 +998,6 @@ The L/R buttons option and the button map (`docs/smpc-serv.md` "Button map"), on
 
 | Seed | ALMs needed | LABs | Worst setup | Worst hold |
 |---|---|---|---|---|
-| **17** | **18,234** | **1,848 / 1,848** | **+0.010** (slow 85C, counter[1]) | **+0.036** (fast 0C, counter[1]) |
+| **17 (v0.1.12)** | **18,234** | **1,848 / 1,848** | **+0.010** (slow 85C, counter[1]) | **+0.036** (fast 0C, counter[1]) |
 
 RAM blocks: 308 of 308, DSP 45 of 66.

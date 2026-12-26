@@ -159,7 +159,8 @@ and Y can be on A, B, X or Y; Saturn C, Z, L and R on L1, R1, the Dock's L2 or R
 settings are kept and apply to both players; installing a new version sets them back to the defaults. If you put a button on a
 second place, change its first one too, or it does both.
 
-Two examples:
+Examples:
+- 8BitDo M30 on the Dock: *Saturn L* on L1, *Saturn R* on R1, *Saturn Z* on L2, *Saturn C* on R2, the others on *Default*.
 - Dock controller with L1, R1, L2 and R2: *Saturn Z* / *C* on L1 / R1 and *Saturn L* / *R* on L2 / R2, or the other way round.
   No button then needs Select.
 - L / R on the Pocket's own L1 / R1: *Saturn L* on L1, *Saturn R* on R1, *Saturn Z* on Select + L1, *Saturn C* on Select + R1.
