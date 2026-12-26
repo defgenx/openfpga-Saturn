@@ -64,6 +64,7 @@ initial begin : keyfile
 	end
 end
 
+// +MAPTEST: checks the button map and stops.
 // +KEYSCHED=<path>: lines "<time ps> <hex>" set cont1_key at those simulated times (a +KEYFILE run replayed exactly).
 initial begin : keysched
 	string kf; integer fd, n; longint t; reg [31:0] v;
@@ -375,11 +376,32 @@ initial begin : host
 	bridge_write(32'hF8002008, 32'd3); bridge_write(32'hF800200C, bram_len);
 	bridge_write(32'hF8002010, 32'd4); bridge_write(32'hF8002014, 32'd0);
 	host_cmd(16'h008F, 0, 0);                              // all slots complete
+	if ($test$plusargs("MAPTEST")) begin                   // persisted settings come before Reset Exit
+		bridge_write(32'h80000010, 32'd8); bridge_write(32'h80000028, 32'd4);
+	end
 	host_cmd(16'h0011, 0, 0);                              // Reset Exit
 	$fdisplay(ftrace, "%0t HOST Reset Exit", $time);
 	$display("tb_sys: host sequence done at %0t ps", $time);
+	if ($test$plusargs("MAPTEST")) begin
+		wait (dut.saturn.rst_sys === 1'b0);
+		$display("MAPTEST Saturn out of reset at %0t ps", $time);
+		maptest(32'h10000100, 16'hFBEF, "L1: Saturn A (set) and Z (default)");
+		maptest(32'h10000010, 16'hFEF7, "A: Saturn L (set) and B (default)");
+		maptest(32'h10000000, 16'hFFFF, "released");
+		bridge_write(32'h80000014, 32'd1);
+		maptest(32'h10000010, 16'hFFF7, "A after Saturn B = None: Saturn L only");
+		maptest(32'h10004200, 16'hFF7F, "Select + R1: Saturn R");
+		maptest(32'h10000001, 16'hEFFF, "up");
+		$display("MAPTEST done"); $finish;
+	end
 	poll_target();
 end
+
+// +MAPTEST: button map from the bridge writes to the pad word (docs/smpc-serv.md "Button map")
+task automatic maptest(input [31:0] k, input [15:0] want, input string what);
+	tb_key = k; #(64'd6_000_000_000);
+	$display("MAPTEST %s pad=%04h want=%04h %s", dut.saturn.pads.JOY1 === want ? "ok  " : "FAIL", dut.saturn.pads.JOY1, want, what);
+endtask
 
 // ------------------------------------------------------------------ probes
 `define SAT dut.saturn.saturn

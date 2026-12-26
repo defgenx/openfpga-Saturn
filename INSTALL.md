@@ -138,6 +138,7 @@ On the Pocket: *openFPGA -> Sega Saturn*.
 |----------|--------------------------------------------------------|
 | Region   | Auto (from the disc), Japan, USA or Europe             |
 | CD Speed | 1x or 2x                                               |
+| Saturn A ... Saturn R | Which button gives that Saturn button; see Controls |
 | Reset    | Restarts the Saturn                                    |
 
 ## Controls
@@ -152,5 +153,15 @@ On the Pocket: *openFPGA -> Sega Saturn*.
 | Select + L1/R1  | L / R            |
 | Dock L2 / R2    | L / R            |
 | Start           | Start            |
+
+To choose the buttons yourself, use *Saturn A* to *Saturn R* in Core Settings. *Default* follows the table above. Saturn A, B, X
+and Y can be on A, B, X or Y; Saturn C, Z, L and R on L1, R1, the Dock's L2 or R2, *Select + L1*, *Select + R1*, or *None*. The
+settings are kept and apply to both players; installing a new version sets them back to the defaults. If you put a button on a
+second place, change its first one too, or it does both.
+
+Two examples:
+- Dock controller with L1, R1, L2 and R2: *Saturn Z* / *C* on L1 / R1 and *Saturn L* / *R* on L2 / R2, or the other way round.
+  No button then needs Select.
+- L / R on the Pocket's own L1 / R1: *Saturn L* on L1, *Saturn R* on R1, *Saturn Z* on Select + L1, *Saturn C* on Select + R1.
 
 Players 1 and 2 are Pocket / Dock controllers 1 and 2.

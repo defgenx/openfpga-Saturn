@@ -1,0 +1,57 @@
+{
+  "interact_persist": {
+    "magic": "APF_VER_1",
+    "variables": [
+      {
+        "id": 2,
+        "type": "list",
+        "val": 0
+      },
+      {
+        "id": 3,
+        "type": "list",
+        "val": 0
+      },
+      {
+        "id": 10,
+        "type": "list",
+        "val": 0
+      },
+      {
+        "id": 11,
+        "type": "list",
+        "val": 0
+      },
+      {
+        "id": 12,
+        "type": "list",
+        "val": 0
+      },
+      {
+        "id": 13,
+        "type": "list",
+        "val": 0
+      },
+      {
+        "id": 14,
+        "type": "list",
+        "val": 0
+      },
+      {
+        "id": 15,
+        "type": "list",
+        "val": 0
+      },
+      {
+        "id": 16,
+        "type": "list",
+        "val": 0
+      },
+      {
+        "id": 17,
+        "type": "list",
+        "val": 0
+      }
+    ]
+  }
+}

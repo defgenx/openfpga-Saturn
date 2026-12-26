@@ -17,6 +17,9 @@ enum {
 	R_PCLR = 0x0B,  /* W: clear mask */
 	R_TS = 0x0C,    /* R: TICKS[15:0] at the last COMREG write */
 	R_SR = 0x06,    /* W: SR */
+	R_KEY = 0x06,   /* R: APF key bits [15:4] of player 1, [31:20] of player 2 */
+	R_BTN = 0x09,   /* W: mapped buttons, 9 bits a player */
+	R_CFG = 0x20,   /* R: settings RAM: 3 = L/R buttons, 4-12 = source of A B C X Y Z L R Start */
 	R_SF = 0x07,    /* W: SF = bit0, bit1 enables the IREG0 event (INTBACK waiting for CONTINUE/BREAK) */
 	R_RTC = 0x08,   /* R: EXT_RTC[31:0], [63:32]; W 0x08: deadline (bit 24 = arm) */
 	R_IREG = 0x10,  /* R: IREG0-6 */

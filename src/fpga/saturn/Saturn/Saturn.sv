@@ -97,6 +97,10 @@ module Saturn
 	input      [ 6: 0] SMPC_PDR2I,
 	output     [ 6: 0] SMPC_PDR2O,
 	output     [ 6: 0] SMPC_DDR2,
+	input      [31: 0] SMPC_KEYS,
+	output     [ 3: 0] SMPC_MAP_A,
+	input      [ 3: 0] SMPC_MAP_Q,
+	output     [17: 0] SMPC_BTN,
 	
 `ifndef STV_BUILD
 	input              CD_CE,
@@ -932,6 +936,9 @@ module Saturn
 		.PDR2I(SMPC_PDR2I),
 		.PDR2O(SMPC_PDR2O),
 		.DDR2(SMPC_DDR2)
+`ifdef POCKET_SMPC_SERV
+		,.KEYS(SMPC_KEYS), .MAP_A(SMPC_MAP_A), .MAP_Q(SMPC_MAP_Q), .BTN(SMPC_BTN)
+`endif
 `ifdef POCKET_DEBUG_OVERLAY
 		,.DBG_SMPC(DBG_SMPC)
 `endif
